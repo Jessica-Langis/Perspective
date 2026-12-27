@@ -1,14 +1,14 @@
 # Acceptance criteria and requirements register
 
-V = implemented and verified locally with invented data · A = implemented, awaiting
-real Google/GitHub authorisation · P = partial · N = not implemented
+V = implemented and verified locally with invented data · A = implemented, not yet
+confirmed on real Google · P = partial · N = not implemented
 
 | Area | State | Note |
 |---|---|---|
 | Separate web app; public build holds no private data | V | |
-| GitHub Pages deployment | A | workflow not yet run |
-| Drive folder, workbooks, script, setup | A | tested with fake services |
-| Google sign-in, allowlist, roles | A | tested with fake services |
+| GitHub Pages deployment | V | live |
+| Drive folder, workbooks, script, setup | V | deployed; owner reports it works |
+| Google sign-in, allowlist, roles | P | live sign-in screen and refusal of unauthenticated calls checked; unlisted account and roles not confirmed live |
 | CSV/XLSX import, mapping, duplicates, reversal | V | CSV in browser; XLSX reader not tried with a real Excel file |
 | PDF text, photo OCR, paystub, receipt | V | simple invented files only |
 | Scanned PDF, DOCX | P | built, not tried |

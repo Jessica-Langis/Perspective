@@ -2,7 +2,7 @@
 
 | Risk | Level | Response |
 |---|---|---|
-| Real Google behaviour differs from the simulation | High | Run the GOOGLE_SETUP checks before real data |
+| Real Google behaviour differs from the simulation | Medium | Finish the live checks in HANDOFF.md |
 | Script's Drive access in a shared account | Medium | Separate account, or accept |
 | Web calculations differ from desktop | Medium | Compare a known month before relying |
 | Extraction errors | Medium | Always review; reconcile closing balances |

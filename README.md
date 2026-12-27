@@ -5,9 +5,9 @@ records in the owner's own Google Drive and Sheets. It connects to no bank,
 moves no money and sends nothing to any other service. This repository holds the
 application only; it must never contain household data.
 
-**State:** built and tested locally with invented data. It has **not** been
-deployed to GitHub Pages or connected to a real Google account yet. See
-[docs/HANDOFF.md](docs/HANDOFF.md).
+**State:** live at <https://jessica-langis.github.io/Perspective/> and connected to the
+owner's Google account since 27 December 2026. The owner reports it works; see
+[docs/TEST_REPORT.md](docs/TEST_REPORT.md) for what has and has not been checked.
 
 ## Try it
 

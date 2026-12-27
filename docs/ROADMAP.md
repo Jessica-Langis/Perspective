@@ -3,7 +3,7 @@
 Done: milestones 1–3 and 6–9 largely; 4, 5 and 10 partly (see ACCEPTANCE_CRITERIA).
 
 Next, in order:
-1. Deploy and verify against real Google (owner steps).
+1. Finish the live checks in HANDOFF.md (deployment is done).
 2. Compare results with the desktop app on an invented month.
 3. Try real-world layouts (scanned PDF, XLSX, DOCX, redaction on photos) using invented documents.
 4. Missing measures, reconciliation and manual linking, data-quality screen, household admin.

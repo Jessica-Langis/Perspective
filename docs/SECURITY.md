@@ -15,7 +15,8 @@
   Google sign-in and Apps Script; React escaping; CSV export guards formulas.
 - Publication: `.gitignore` and `npm run check:public`.
 
-**Verified only against simulated Google services** (see TEST_REPORT). Real sign-in,
-real Apps Script behaviour and the deployed policy still need checking.
+**Mostly verified against simulated Google services** (see TEST_REPORT). On the
+live script, calls without a session and a malformed token were refused. Refusal
+of a real unlisted account and role limits have not been confirmed live.
 
 Report a problem to the household owner; revoke access by editing `USERS`.

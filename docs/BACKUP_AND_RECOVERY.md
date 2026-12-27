@@ -9,4 +9,5 @@
   passphrase cannot be recovered.
 - Backups cover records, not the document files, which stay in Drive.
 - Backups are never pruned; delete old ones by hand if space matters.
-- Tested with invented data against simulated Google services only.
+- Automated tests use invented data on simulated Google services. A live backup
+  and restore has not been confirmed.
