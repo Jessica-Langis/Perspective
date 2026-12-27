@@ -43,10 +43,15 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
   const balance = accountId ? list(db, 'txns').filter((t) => !t.voided).flatMap((t) => t.postings).filter((p: any) => p.accountId === accountId).reduce((n: number, p: any) => n + p.amount, 0) + rows.filter((r) => r.status === 'new').reduce((n, r) => n + r.txn!.postings[0].amount, 0) + rows.filter((r) => r.status === 'transfer').reduce((n, r) => n + r.txn!.postings[0].amount, 0) : 0
   const stated = closing === '' ? null : Math.round(Number(closing) * 100) * (db.accounts.get(accountId)?.kind === 'liability' && Number(closing) > 0 ? -1 : 1)
   const commit = () => run(async () => {
-    const ops = importOps(db, accountId, open.doc.name, rows, remember ? detected.header : '', mapping, today)
+    // Someone else may have imported this since the preview was drawn.
+    await store.refresh()
+    const fresh = previewImport(store.db, accountId, open.x.text, mapping)
+    const outcome = (list: PreviewRow[]) => list.map((r) => `${r.status}:${r.matchId ?? ''}`).join()
+    if (outcome(fresh) !== outcome(rows)) throw new Error('Records changed since this preview. Check it, then press Import again.')
+    const ops = importOps(store.db, accountId, open.doc.name, fresh, remember ? detected.header : '', mapping, today)
     if (!ops.length) throw new Error('There is nothing new to import')
     const batch = ops.find((o) => o.c === 'batches')!
-    await store.apply([...ops, { c: 'documents', id: open.doc.id, v: { ...db.documents.get(open.doc.id), ...open.doc, status: 'processed', batchId: batch.id, accountId } }], 'Import statement')
+    await store.apply([...ops, { c: 'documents', id: open.doc.id, v: { ...store.db.documents.get(open.doc.id), ...open.doc, status: 'processed', batchId: batch.id, accountId } }], 'Import statement')
     onDone()
   }, `Imported ${count('new')} new transactions`)
   return (
@@ -90,8 +95,11 @@ function Review({ open, onClose }: { open: Open; onClose: () => void }) {
   const record = async (values: any) => {
     const items = values.itemText === undefined ? values.items : String(values.itemText).split('\n').map((l) => l.match(/^(.*?)\s*=?\s*(-?\d+\.\d{2})\s*$/)).filter(Boolean).map((m) => ({ name: m![1].trim(), amount: Math.round(Number(m![2]) * 100) }))
     const clean = Object.fromEntries(Object.entries({ ...values, items }).filter(([k]) => k !== 'itemText').map(([k, v]) => [k, typeof v === 'string' ? redactText(v) : v === 0 && /balance|total|gross|net|value|amountDue/i.test(k) && fields[k] == null ? null : v]))
-    const doc = { ...db.documents.get(open.doc.id), ...open.doc }
-    const { ops, status } = commitDocument(db, doc, type, clean, { txnId: chosen || undefined, accountId: accountId || undefined, jobId: jobId || undefined, scheduleId: scheduleId || undefined, createCash: chosen === '' && type === 'receipt' && !!accountId })
+    await store.refresh()
+    const found = (list: Txn[]) => list.map((t) => t.id).join()
+    if (found(candidates(store.db, type, fields)) !== found(matches)) throw new Error('Records changed. Check the matching bank entry, then confirm again.')
+    const doc = { ...store.db.documents.get(open.doc.id), ...open.doc }
+    const { ops, status } = commitDocument(store.db, doc, type, clean, { txnId: chosen || undefined, accountId: accountId || undefined, jobId: jobId || undefined, scheduleId: scheduleId || undefined, createCash: chosen === '' && type === 'receipt' && !!accountId })
     await store.apply(ops, `Record ${DOC_TYPES[type].toLowerCase()}`)
     onClose()
     if (status !== 'waiting') say(status === 'matched' ? 'Recorded and matched to the bank entry' : 'Recorded')

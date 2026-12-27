@@ -3,6 +3,8 @@ import type { Api } from './google.ts'
 import { engine } from '../engine.ts'
 
 export interface Backend {
+  /** Others can change the records, so reloading is worthwhile. */
+  shared?: boolean
   load(): Promise<DB>
   commit(ops: (Op & { rev: number })[], requestId: string): Promise<Record<string, number>>
 }
@@ -18,6 +20,7 @@ export function memoryBackend(seed: Op[]): Backend {
 
 export function googleBackend(api: Api): Backend {
   return {
+    shared: true,
     async load() {
       const { tables } = await api.call('load')
       const db = emptyDB()
@@ -55,9 +58,35 @@ export function createStore(backend: Backend) {
   let chain: Promise<unknown> = Promise.resolve()
   const changed = () => { version++; listeners.forEach((f) => f()) }
 
-  async function load() {
-    db = await backend.load()
+  const rev = (d: DB, o: Op) => d[o.c].get(o.id)?._rev ?? 0
+  const stamp = (d: DB) => JSON.stringify(COLLECTIONS.map((c) => [...d[c].values()].map((r) => `${r.id}:${r._rev}`).sort()))
+  const queue = <T,>(run: () => Promise<T>): Promise<T> => {
+    const next = chain.then(run)
+    chain = next.catch(() => {})
+    return next
+  }
+
+  /** Takes in newer records. Undo steps for records changed elsewhere are dropped. */
+  function adopt(next: DB) {
+    if (stamp(next) === stamp(db)) return false
+    const keep = undo.filter((u) => u.ops.every((o) => rev(db, o) === rev(next, o)))
+    undo.splice(0, undo.length, ...keep)
+    db = next
     changed()
+    return true
+  }
+
+  /** Picks up what others saved. `hold` is asked after the fetch: true leaves the screen as it is. */
+  function refresh(hold: () => boolean = () => false) {
+    return queue(async () => {
+      if (!backend.shared) return false
+      const next = await backend.load()
+      return hold() ? false : adopt(next)
+    })
+  }
+
+  async function load() {
+    await queue(async () => { adopt(await backend.load()) })
     // A new household starts with the standard categories.
     if (!db.accounts.size) await apply(DEFAULT_ACCOUNTS.map((a) => ({ c: 'accounts' as const, id: a.id, v: a })), '')
   }
@@ -73,7 +102,7 @@ export function createStore(backend: Backend) {
       try {
         revs = await backend.commit(sent, uid())
       } catch (e: any) {
-        if (e?.code === 'conflict') { db = await backend.load(); changed() }
+        if (e?.code === 'conflict') adopt(await backend.load())
         throw e
       }
       for (const o of ops) {
@@ -85,9 +114,7 @@ export function createStore(backend: Backend) {
       if (label && undoable) { undo.push({ label, ops: before }); if (undo.length > 20) undo.shift() }
       changed()
     }
-    const next = chain.then(run)
-    chain = next.catch(() => {})
-    return next
+    return queue(run)
   }
 
   return {
@@ -95,6 +122,7 @@ export function createStore(backend: Backend) {
     get version() { return version },
     get undoLabel() { return undo.at(-1)?.label ?? '' },
     load,
+    refresh,
     apply,
     async undo() { const last = undo.pop(); if (last) await apply(last.ops, last.label, false) },
     subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },

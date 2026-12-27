@@ -65,6 +65,22 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
   const run = useCallback(async (fn: () => Promise<unknown>, done?: string) => {
     try { await fn(); if (done) say(done) } catch (e: any) { say(e.message); if (e.code === 'auth_required') onExit() }
   }, [say, onExit])
+  useEffect(() => {
+    if (demo) return
+    // An open dialog or a half-typed form holds old values; reloading under it could overwrite someone's change.
+    const editing = () => !!document.querySelector('dialog, form[data-dirty]')
+    let last = Date.now()
+    const check = () => {
+      if (document.visibilityState !== 'visible' || editing() || Date.now() - last < 5000) return
+      last = Date.now()
+      void run(() => store.refresh(editing))
+    }
+    const typed = (e: Event) => (e.target as Element).closest('form')?.setAttribute('data-dirty', '')
+    addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    document.addEventListener('input', typed)
+    return () => { removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); document.removeEventListener('input', typed) }
+  }, [demo, store, run])
   const [page, query] = route.split('?')
   const params = new URLSearchParams(query)
   const role = demo ? 'owner' : api?.session?.role ?? 'viewer'

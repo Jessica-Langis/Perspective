@@ -119,7 +119,7 @@ export function Form({ fields, value, onSave, onDelete, submit = 'Save', childre
     try { await fn() } catch (e: any) { setError(e.message) } finally { setBusy(false) }
   }
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); void act(() => onSave({ ...value, ...Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f, text[f.k])])) })) }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f, text[f.k])])) }); form.removeAttribute('data-dirty') }) }}>
       {fields.filter((f) => !f.show || f.show(text)).map((f) => (
         <label key={f.k} className={f.type === 'check' ? 'check' : ''}>
           <span>{f.label}</span>
