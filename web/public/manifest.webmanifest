@@ -1,0 +1,2 @@
+{ "name": "Perspective — household wealth studio", "short_name": "Perspective", "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#f8edd5", "theme_color": "#3b4a22", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

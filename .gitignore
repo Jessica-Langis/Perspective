@@ -1,0 +1,16 @@
+node_modules/
+web/dist/
+web/public/ocr/
+web/public/engine.wasm
+engine/target/
+.env
+.env.*
+!.env.example
+*.local
+# Never commit personal records or exports
+*.csv
+*.xlsx
+*.pdf
+perspective-*.json
+.claude/
+web/.claude/

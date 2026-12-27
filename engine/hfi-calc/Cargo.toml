@@ -1,0 +1,14 @@
+[package]
+name = "hfi-calc"
+description = "Payroll, contribution-limit and tax-reserve calculations (no I/O)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

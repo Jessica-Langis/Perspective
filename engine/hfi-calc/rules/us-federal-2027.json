@@ -1,0 +1,307 @@
+{
+  "version": "2027.4",
+  "year": 2027,
+  "verified_on": "2026-12-24",
+  "elective_deferral": 2550000,
+  "catch_up_50": 850000,
+  "catch_up_60_63": 1175000,
+  "annual_additions": 7500000,
+  "compensation_limit": 37500000,
+  "roth_catch_up_wage_threshold": 15500000,
+  "hsa_self": 450000,
+  "hsa_family": 900000,
+  "hsa_catch_up_55": 100000,
+  "dependent_care": 750000,
+  "dependent_care_separate": 375000,
+  "social_security_wage_base": 19230000,
+  "social_security_rate_bp": 620,
+  "additional_medicare_rate_bp": 90,
+  "additional_medicare_joint": 25000000,
+  "additional_medicare_separate": 12500000,
+  "additional_medicare_other": 20000000,
+  "additional_medicare_withholding": 20000000,
+  "health_fsa": 350000,
+  "standard_deduction": {
+    "single": 1660000,
+    "joint": 3320000,
+    "separate": 1660000,
+    "head": 2492500
+  },
+  "brackets": {
+    "joint": [
+      [
+        2560000,
+        1000
+      ],
+      [
+        10405000,
+        1200
+      ],
+      [
+        21825000,
+        2200
+      ],
+      [
+        41665000,
+        2400
+      ],
+      [
+        52910000,
+        3200
+      ],
+      [
+        79365000,
+        3500
+      ]
+    ],
+    "head": [
+      [
+        1825000,
+        1000
+      ],
+      [
+        6965000,
+        1200
+      ],
+      [
+        10910000,
+        2200
+      ],
+      [
+        20830000,
+        2400
+      ],
+      [
+        26455000,
+        3200
+      ],
+      [
+        66135000,
+        3500
+      ]
+    ],
+    "single": [
+      [
+        1280000,
+        1000
+      ],
+      [
+        5202500,
+        1200
+      ],
+      [
+        10912500,
+        2200
+      ],
+      [
+        20832500,
+        2400
+      ],
+      [
+        26455000,
+        3200
+      ],
+      [
+        66137500,
+        3500
+      ]
+    ],
+    "separate": [
+      [
+        1280000,
+        1000
+      ],
+      [
+        5202500,
+        1200
+      ],
+      [
+        10912500,
+        2200
+      ],
+      [
+        20832500,
+        2400
+      ],
+      [
+        26455000,
+        3200
+      ],
+      [
+        39682500,
+        3500
+      ]
+    ]
+  },
+  "top_rate_bp": 3700,
+  "capital_gain_zero": {
+    "single": 5105000,
+    "joint": 10210000,
+    "separate": 5105000,
+    "head": 6835000
+  },
+  "capital_gain_fifteen": {
+    "single": 56320000,
+    "joint": 63360000,
+    "separate": 31680000,
+    "head": 59840000
+  },
+  "child_credit": 230000,
+  "child_credit_refundable": 180000,
+  "other_dependent_credit": 50000,
+  "child_credit_phaseout_joint": 40000000,
+  "child_credit_phaseout_other": 20000000,
+  "niit_rate_bp": 380,
+  "niit_joint": 25000000,
+  "niit_separate": 12500000,
+  "niit_other": 20000000,
+  "ira_limit": 750000,
+  "ira_catch_up": 110000,
+  "roth_phaseout": {
+    "single": [
+      15800000,
+      1500000
+    ],
+    "joint": [
+      25000000,
+      1000000
+    ],
+    "separate": [
+      0,
+      1000000
+    ],
+    "head": [
+      15800000,
+      1500000
+    ]
+  },
+  "ira_deduction_phaseout": {
+    "single": [
+      8300000,
+      1000000
+    ],
+    "joint": [
+      13300000,
+      2000000
+    ],
+    "separate": [
+      0,
+      1000000
+    ],
+    "head": [
+      8300000,
+      1000000
+    ]
+  },
+  "ira_deduction_spouse_covered": [
+    25000000,
+    1000000
+  ],
+  "safe_harbor_current_bp": 9000,
+  "safe_harbor_prior_bp": 10000,
+  "safe_harbor_prior_high_bp": 11000,
+  "safe_harbor_high_agi": 15000000,
+  "safe_harbor_high_agi_separate": 7500000,
+  "safe_harbor_minimum": 100000,
+  "sources": [
+    "IRS Notice 2026-66 (401(k) deferral, catch-up, 415(c), compensation limit, Roth catch-up wage threshold): https://www.irs.gov/pub/irs-drop/n-26-66.pdf",
+    "IRS Rev. Proc. 2026-24 (HSA): https://www.irs.gov/pub/irs-drop/rp-26-24.pdf",
+    "IRS Publication 969 (HSA age 55 additional amount): https://www.irs.gov/publications/p969",
+    "IRS Publication 15 (2027) (Social Security wage base and rate): https://www.irs.gov/publications/p15",
+    "IRS Tax Topic 560 (Additional Medicare Tax): https://www.irs.gov/taxtopics/tc560",
+    "26 U.S.C. 129(a)(2) (dependent care), read from a secondary copy: https://www.law.cornell.edu/uscode/text/26/129",
+    "IRS Rev. Proc. 2026-35 (rate tables, standard deduction, capital gain amounts, child credit, health FSA), final in Internal Revenue Bulletin 2026-48: https://www.irs.gov/irb/2026-48_IRB",
+    "IRS Notice 2026-66 (IRA limit, catch-up, phase-out ranges), Internal Revenue Bulletin 2026-48: https://www.irs.gov/irb/2026-48_IRB",
+    "26 U.S.C. 6654 (safe harbor and installments), secondary copy: https://www.law.cornell.edu/uscode/text/26/6654",
+    "26 U.S.C. 24, 219(g), 408A(c), 1411 (phase-out mechanics, net investment income tax), secondary copy: https://www.law.cornell.edu/uscode/text/26/24",
+    "IRS child tax credit page (other-dependent credit): https://www.irs.gov/credits-deductions/individuals/child-tax-credit",
+    "Washington Paid Leave 2027 premium, ESD release of 2026-10-16: https://esd.wa.gov/about-us/news-release/2026/paid-family-medical-leave-premium-rate-increases-12-2027",
+    "WA Cares premium (capped by RCW 50B.04.080; the state page gives no year): https://wacaresfund.wa.gov/employers",
+    "Washington capital gains excise, DOR (2026 standard deduction): https://dor.wa.gov/taxes-rates/other-taxes/capital-gains-tax"
+  ],
+  "not_covered": [
+    "Income tax of states other than Washington, and local income tax",
+    "Alternative minimum tax",
+    "Age 65 and blindness additions and the senior deduction (the forecast is withheld)",
+    "Self-employment, rental and business income (the forecast is withheld)",
+    "Earned income, dependent care, education and saver's credits",
+    "457(b), SIMPLE and solo plans"
+  ],
+  "washington": {
+    "paid_leave_ppm": 12000,
+    "paid_leave_employee_ppm": 707000,
+    "cares_ppm": 5800,
+    "capital_gains_deduction": 29000000,
+    "capital_gains_deduction_year": 2026,
+    "capital_gains_rate_bp": 700,
+    "capital_gains_extra_bp": 290,
+    "capital_gains_extra_over": 100000000
+  },
+  "provenance": [
+    {
+      "item": "Tax brackets, standard deduction, capital gain rates, child credit, health FSA",
+      "status": "verified",
+      "source": "Rev. Proc. 2026-35, final in IRB 2026-48"
+    },
+    {
+      "item": "Workplace deferral, catch-up, annual additions and compensation limits",
+      "status": "verified",
+      "source": "Notice 2026-66"
+    },
+    {
+      "item": "IRA limits and phase-outs",
+      "status": "verified",
+      "source": "Notice 2026-66, IRB 2026-48"
+    },
+    {
+      "item": "HSA limits",
+      "status": "verified",
+      "source": "Rev. Proc. 2026-24; Publication 969"
+    },
+    {
+      "item": "Social Security wage base and additional Medicare",
+      "status": "verified",
+      "source": "Publication 15 (2027); Tax Topic 560"
+    },
+    {
+      "item": "Dependent care exclusion",
+      "status": "secondary",
+      "source": "26 U.S.C. 129, unofficial copy"
+    },
+    {
+      "item": "Safe harbor and installment dates",
+      "status": "secondary",
+      "source": "26 U.S.C. 6654, unofficial copy"
+    },
+    {
+      "item": "Credit and deduction phase-outs, net investment income tax",
+      "status": "secondary",
+      "source": "26 U.S.C. 24, 219, 408A, 1411, unofficial copy"
+    },
+    {
+      "item": "Washington Paid Leave premium",
+      "status": "verified",
+      "source": "ESD release of 2026-10-16"
+    },
+    {
+      "item": "Washington Paid Leave wage cap",
+      "status": "secondary",
+      "source": "Summary of RCW 50A.10.030"
+    },
+    {
+      "item": "WA Cares premium rate",
+      "status": "estimated",
+      "source": "State page gives no year; capped by RCW 50B.04.080"
+    },
+    {
+      "item": "Washington capital gains rates",
+      "status": "verified",
+      "source": "Department of Revenue"
+    },
+    {
+      "item": "Washington capital gains standard deduction",
+      "status": "estimated",
+      "source": "2026 amount; 2027 is not published"
+    }
+  ]
+}

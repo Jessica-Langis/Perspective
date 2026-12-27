@@ -1,0 +1,279 @@
+import { useMemo, useState } from 'react'
+import { useApp, Records, Setting } from '../ui/app.tsx'
+import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, type Field } from '../ui/kit.tsx'
+import { money, addMonths, monthName } from '../data/format.ts'
+import { list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
+import { categorySide, moneySide, merchantKey, preview, historyOps, conflicts, type Rule } from '../logic/rules.ts'
+import { safeId } from '../logic/insights.ts'
+
+const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
+
+function view(db: DB, t: Txn) {
+  const m = moneySide(db, t), c = categorySide(db, t)
+  const other = c ? db.accounts.get(c.accountId)?.name : t.postings.filter((p) => p !== m).map((p) => db.accounts.get(p.accountId)?.name).join(', ')
+  return { account: db.accounts.get(m?.accountId ?? '')?.name ?? '', category: c ? (t.postings.length > 2 ? 'Split' : other) : `Transfer: ${other}`, amount: m?.amount ?? 0 }
+}
+
+/** Edit one transaction, then offer to remember a category correction. */
+function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
+  const { db, store, today, say } = useApp()
+  const [learn, setLearn] = useState<{ txn: Txn; categoryId: string } | null>(null)
+  const old = txn === 'new' ? null : txn
+  const m = old ? moneySide(db, old) : null
+  const c = old ? categorySide(db, old) : null
+  const splits = old ? old.postings.filter((p) => p !== m) : []
+  const isSplit = splits.length > 1
+  const counter = options(db, ['expense', 'income', 'asset', 'liability'])
+  const fields: Field[] = [
+    { k: 'date', label: 'Date', type: 'date' }, { k: 'description', label: 'Description' },
+    { k: 'accountId', label: 'Account', type: 'select', options: options(db, ['asset', 'liability']) },
+    { k: 'amount', label: 'Amount (negative is money out)', type: 'money' },
+    ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: counter }]),
+    { k: 'splitId', label: 'Split part of it into', type: 'select', options: [['', 'No split'], ...options(db, ['expense', 'income'])] },
+    { k: 'splitAmount', label: 'Split amount', type: 'money', optional: true, show: (v) => !!v.splitId },
+    { k: 'projectId', label: 'Project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] },
+    { k: 'member', label: 'Household member', type: 'select', options: [['', 'Household'], ...list(db, 'people').map((p): [string, string] => [p.name, p.name])] },
+    { k: 'incomeClass', label: 'Income kind', type: 'select', options: [['', 'Automatic'], ['baseline', 'Baseline'], ['supplemental', 'Supplemental'], ['oneTime', 'One-time'], ['reimbursement', 'Reimbursement'], ['other', 'Other']], show: (v) => Number(v.amount) > 0 },
+    { k: 'tags', label: 'Tags, comma separated', optional: true }, { k: 'voided', label: 'Void (keep, but count nothing)', type: 'check' },
+  ]
+  const value = old ? { date: old.date, description: old.description, accountId: m?.accountId, amount: m?.amount, categoryId: splits[0]?.accountId, projectId: old.projectId ?? '', member: old.member ?? '', incomeClass: old.incomeClass ?? '', tags: c?.tags?.join(', ') ?? '', voided: old.voided, splitId: '' }
+    : { date: today, amount: null, categoryId: UNCAT_OUT }
+
+  const save = async (v: any) => {
+    const id = old?.id ?? uid()
+    const tags = String(v.tags ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+    let parts = isSplit ? splits : [{ ...(c && splits[0]), accountId: v.categoryId, amount: -v.amount, tags }]
+    if (v.splitId && v.splitAmount) {
+      const cut = Math.sign(-v.amount) * Math.abs(v.splitAmount)
+      const i = parts.findIndex((p) => Math.abs(p.amount) > Math.abs(cut))
+      if (i < 0 || parts.some((p) => p.accountId === v.splitId)) throw new Error('The split must be smaller than a part, in a different category')
+      parts = [...parts.map((p, k) => (k === i ? { ...p, amount: p.amount - cut, items: [] } : p)), { accountId: v.splitId, amount: cut, tags: [] }]
+    }
+    if (isSplit && parts.reduce((n, p) => n + p.amount, 0) !== -v.amount) throw new Error('A split transaction keeps its total; remove it and enter it again to change the amount')
+    const recategorised = !!c && !isSplit && v.categoryId !== c.accountId
+    const next: Txn = { ...old, id, date: v.date, description: v.description, projectId: v.projectId, member: v.member, incomeClass: v.incomeClass, voided: v.voided,
+      locked: old?.locked || recategorised || !old, postings: [{ accountId: v.accountId, amount: v.amount }, ...parts] }
+    await store.apply([{ c: 'txns', id, v: next }], `${old ? 'Edit' : 'Add'} transaction`)
+    if (recategorised && merchantKey(next.description) && ['expense', 'income'].includes(db.accounts.get(v.categoryId)?.kind)) setLearn({ txn: next, categoryId: v.categoryId })
+    else onClose()
+  }
+
+  if (learn) return <Learn txn={learn.txn} categoryId={learn.categoryId} onClose={onClose} />
+  return (
+    <Sheet title={old ? 'Transaction' : 'Add a transaction'} onClose={onClose}>
+      {old?.memo && <p className="muted">Bank wording: {old.memo}</p>}
+      {isSplit && <ul className="lines">{splits.map((p) => <li key={p.accountId}><span>{db.accounts.get(p.accountId)?.name}</span><b>{money(Math.abs(p.amount), true)}</b></li>)}</ul>}
+      {splits.some((p) => p.items?.length) && <ul className="lines">{splits.flatMap((p) => p.items ?? []).map((i, k) => <li key={k}><span>{i.name}</span><b>{money(i.amount, true)}</b></li>)}</ul>}
+      {old?.docIds?.map((d) => <p key={d} className="muted">Source: {db.documents.get(d)?.name ?? 'document'}</p>)}
+      <Form fields={fields} value={value} onSave={save} onDelete={old ? async () => { await store.apply([{ c: 'txns', id: old.id, v: null }], 'Delete transaction'); say('Deleted. Undo is at the top.'); onClose() } : undefined} />
+    </Sheet>
+  )
+}
+
+function Learn({ txn, categoryId, onClose }: { txn: Txn; categoryId: string; onClose: () => void }) {
+  const { db, store, run } = useApp()
+  const side = moneySide(db, txn)!
+  const [narrow, setNarrow] = useState(false)
+  const [contains, setContains] = useState(merchantKey(txn.description))
+  const rule: Rule = { id: safeId(`r-${contains}${narrow ? `-${side.accountId}-${Math.abs(side.amount)}` : ''}`), contains, categoryId, priority: 1, enabled: true, source: 'learned',
+    ...(narrow ? { accountId: side.accountId, min: Math.round(Math.abs(side.amount) * 0.75), max: Math.round(Math.abs(side.amount) * 1.25) } : {}) }
+  const hits = preview(db, rule)
+  const clash = conflicts(db, rule)
+  const remember = (history: boolean) => run(async () => { await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? historyOps(db, rule) : [])], 'Learn rule'); onClose() }, 'Remembered')
+  return (
+    <Sheet title="Remember this?" onClose={onClose}>
+      <p>Saved. Should <b>{db.accounts.get(categoryId)?.name}</b> be used for similar entries?</p>
+      <div className="form">
+        <label><span>When the description contains</span><input value={contains} onChange={(e) => setContains(e.target.value)} /></label>
+        <label className="check"><span>Only from this account and for similar amounts ({money(rule.min ?? Math.abs(side.amount) * 0.75)}–{money(rule.max ?? Math.abs(side.amount) * 1.25)})</span><input type="checkbox" checked={narrow} onChange={(e) => setNarrow(e.target.checked)} /></label>
+      </div>
+      <p className="muted">{hits.length} earlier entr{hits.length === 1 ? 'y' : 'ies'} would change. Entries you corrected by hand stay as they are.</p>
+      {!!hits.length && <ul className="lines">{hits.slice(0, 5).map((h) => <li key={h.before.id}><span>{h.before.description}</span><span className="muted">{h.before.date}</span><b>{view(db, h.before).category}</b></li>)}</ul>}
+      {!!clash.length && <p className="error">Conflicts with: {clash.map((r) => `"${r.contains}"`).join(', ')}. The higher priority or more specific rule wins.</p>}
+      <div className="row">
+        <button onClick={() => remember(false)} disabled={!contains.trim()}>Future matches</button>
+        <button onClick={() => remember(true)} disabled={!contains.trim() || !hits.length}>Future and {hits.length} earlier</button>
+        <button className="quiet" onClick={onClose}>Just this one</button>
+      </div>
+    </Sheet>
+  )
+}
+
+function Transactions({ ids }: { ids: string[] }) {
+  const { db, store, canEdit, run } = useApp()
+  const [q, setQ] = useState('')
+  const [account, setAccount] = useState('')
+  const [category, setCategory] = useState('')
+  const [only, setOnly] = useState(ids)
+  const [open, setOpen] = useState<Txn | 'new' | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [bulk, setBulk] = useState('')
+  const rows = useMemo(() => (list(db, 'txns') as Txn[]).map((t) => ({ t, ...view(db, t) }))
+    .filter((r) => (!only.length || only.includes(r.t.id)) && (!account || r.t.postings.some((p) => p.accountId === account)) && (!category || r.t.postings.some((p) => p.accountId === category)) &&
+      (!q || `${r.t.description} ${r.t.date} ${r.category} ${r.account} ${(r.amount / 100).toFixed(2)}`.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => b.t.date.localeCompare(a.t.date)), [db, q, account, category, only])
+  const applyBulk = () => run(async () => {
+    await store.apply([...picked].flatMap((id) => {
+      const t = db.txns.get(id) as Txn, c = t && categorySide(db, t)
+      return c && t.postings.length === 2 ? [{ c: 'txns' as const, id, v: { ...t, locked: true, postings: t.postings.map((p) => (p === c ? { ...p, accountId: bulk } : p)) } }] : []
+    }), 'Bulk category')
+    setPicked(new Set())
+  }, 'Categories changed')
+  return (
+    <Card title="Transactions" aside={canEdit && <button onClick={() => setOpen('new')}>Add</button>}>
+      <div className="filters">
+        <input type="search" placeholder="Search" aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}><option value="">All accounts</option>{options(db, ['asset', 'liability']).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{options(db, ['expense', 'income']).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        {!!only.length && <button className="quiet" onClick={() => setOnly([])}>Clear selection from insight</button>}
+      </div>
+      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{options(db, ['expense', 'income']).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
+      <Table rows={rows} keyOf={(r) => r.t.id} onRow={canEdit ? (r) => setOpen(r.t) : undefined} empty="No transactions match. Import statements under Documents."
+        columns={[
+          ...(canEdit ? [{ head: 'Pick', hide: true, cell: (r: any) => <input type="checkbox" aria-label={`Select ${r.t.description}`} checked={picked.has(r.t.id)} onClick={(e) => e.stopPropagation()} onChange={() => setPicked((s) => { const n = new Set(s); n.has(r.t.id) ? n.delete(r.t.id) : n.add(r.t.id); return n })} /> }] : []),
+          { head: 'Date', cell: (r: any) => r.t.date, sort: (r: any) => r.t.date },
+          { head: 'Description', cell: (r: any) => <>{r.t.voided ? <s>{r.t.description}</s> : r.t.description}{r.t.docIds?.length ? ' 📎' : ''}</>, sort: (r: any) => r.t.description.toLowerCase() },
+          { head: 'Category', cell: (r: any) => r.category, sort: (r: any) => r.category ?? '' },
+          { head: 'Account', cell: (r: any) => r.account, sort: (r: any) => r.account, hide: true },
+          { head: 'Amount', num: true, cell: (r: any) => <span className={r.amount > 0 ? 'good' : ''}>{money(r.amount, true)}</span>, sort: (r: any) => r.amount },
+        ]} />
+      {open && <TxnSheet txn={open} onClose={() => setOpen(null)} />}
+    </Card>
+  )
+}
+
+function Accounts() {
+  const { db, a, store, today } = useApp()
+  const rows = list(db, 'accounts').filter((x) => x.kind === 'asset' || x.kind === 'liability')
+  const types: [string, string][] = [['checking', 'Checking'], ['savings', 'Savings'], ['creditCard', 'Credit card'], ['loan', 'Loan or mortgage'], ['retirement', 'Retirement'], ['investment', 'Investment'], ['cash', 'Cash'], ['other', 'Other']]
+  return (
+    <>
+      <Records title="Accounts" collection="accounts" rows={rows} fresh={() => ({ subtype: 'checking', necessity: '', closed: false })}
+        prepare={(v) => ({ ...v, kind: v.subtype === 'creditCard' || v.subtype === 'loan' ? 'liability' : 'asset' })}
+        columns={[{ head: 'Name', cell: (r) => <>{r.name}{r.closed && <span className="muted"> (archived)</span>}</>, sort: (r) => r.name }, { head: 'Type', cell: (r) => types.find((t) => t[0] === r.subtype)?.[1] ?? r.subtype },
+          { head: 'Balance', num: true, cell: (r) => money(a.balances[r.id], true), sort: (r) => a.balances[r.id] }]}
+        fields={[{ k: 'name', label: 'Nickname', hint: 'Do not enter account numbers' }, { k: 'subtype', label: 'Type', type: 'select', options: types }, { k: 'closed', label: 'Archived', type: 'check' }]} />
+      <Card title="Opening balance">
+        <p className="muted">Enter what an account held (a debt as a negative amount) on a date before your first import.</p>
+        <Form key={store.version} fields={[{ k: 'accountId', label: 'Account', type: 'select', options: rows.map((r): [string, string] => [r.id, r.name]) }, { k: 'date', label: 'As of', type: 'date' }, { k: 'amount', label: 'Balance', type: 'money' }]} value={{ date: today }} submit="Set opening balance"
+          onSave={async (v) => { const id = `open-${v.accountId}`; await store.apply([{ c: 'txns', id, v: v.amount ? { id, date: v.date, description: 'Opening balance', postings: [{ accountId: v.accountId, amount: v.amount }, { accountId: 'opening-balances', amount: -v.amount }] } : null }], 'Opening balance') }} />
+      </Card>
+      <Records title="Categories" collection="accounts" rows={list(db, 'accounts').filter((x) => x.kind === 'expense' || x.kind === 'income')} fresh={() => ({ kind: 'expense', subtype: '', necessity: 'discretionary', closed: false })}
+        columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'Kind', cell: (r) => r.kind }, { head: 'Necessity', cell: (r) => r.necessity || '—' }]}
+        fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['expense', 'Spending'], ['income', 'Income']] }, { k: 'necessity', label: 'Necessity', type: 'select', options: [['', 'Not set'], ['essential', 'Essential'], ['discretionary', 'Discretionary']] }, { k: 'closed', label: 'Archived', type: 'check' }]} />
+    </>
+  )
+}
+
+function BudgetTab() {
+  const { db, a, month, setMonth, store, canEdit, today } = useApp()
+  const b = a.budget
+  const [editing, setEditing] = useState<any>(null)
+  const history = Array.from({ length: 6 }, (_, i) => addMonths(today.slice(0, 7), i - 6))
+  const suggest = (id: string) => {
+    const by = history.map((m) => (list(db, 'txns') as Txn[]).filter((t) => !t.voided && t.date.startsWith(m)).flatMap((t) => t.postings).filter((p) => p.accountId === id).reduce((n, p) => n + p.amount, 0)).filter((v) => v > 0)
+    return by.length ? Math.round(by.sort((x, y) => x - y)[Math.floor(by.length / 2)] / 500) * 500 : null
+  }
+  return (
+    <>
+      <div className="filters"><button className="quiet" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button><h3>{monthName(month)}</h3><button className="quiet" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button></div>
+      <div className="stats">
+        <Stat label="Baseline take-home" value={money(b.baseline)} note="Supplemental pay is not counted" />
+        <Stat label="Spent" value={money(b.actualTotal)} note={`Targets ${money(b.targetTotal)}`} />
+        <Stat label="Set aside for irregular costs" value={money(b.setAside)} note="each month" />
+        <Stat label="Left of baseline" value={money(b.leftOfBaseline)} tone={b.leftOfBaseline < 0 ? 'bad' : 'good'} />
+      </div>
+      <Card title="Budget by category">
+        <Table rows={b.lines} keyOf={(l: any) => l.categoryId} onRow={canEdit ? (l: any) => setEditing(l) : undefined}
+          columns={[{ head: 'Category', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Target', num: true, cell: (l: any) => (l.target ? money(l.target) : '—'), sort: (l: any) => l.target },
+            { head: 'Spent', num: true, cell: (l: any) => money(l.actual), sort: (l: any) => l.actual }, { head: 'Projected', num: true, hide: true, cell: (l: any) => money(l.projected) },
+            { head: 'Usual', num: true, hide: true, cell: (l: any) => (l.average === null ? '—' : money(l.average)) },
+            { head: 'Status', cell: (l: any) => <span className={l.status === 'over' ? 'bad' : l.status === 'atRisk' ? 'warn' : 'muted'}>{({ over: '▲ Over', atRisk: '● At risk', ok: '✓ On track', noTarget: 'No target' } as any)[l.status]}</span> }]} />
+        {b.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
+      </Card>
+      {editing && <Sheet title={`Target · ${editing.name}`} onClose={() => setEditing(null)}>
+        <p className="muted">Suggested from recent months: {suggest(editing.categoryId) === null ? 'no history yet' : money(suggest(editing.categoryId))}. A change applies from {monthName(month)}.</p>
+        <Form fields={[{ k: 'amount', label: 'Monthly target', type: 'money' }, { k: 'strict', label: 'Strict limit', type: 'check' }, { k: 'carryover', label: 'Carry unused money over', type: 'check' }]} value={{ amount: editing.target || suggest(editing.categoryId), strict: editing.strict, carryover: editing.carryover }}
+          onSave={async (v) => { const id = `${editing.categoryId}|${month}`; await store.apply([{ c: 'targets', id, v: { id, categoryId: editing.categoryId, fromMonth: month, ...v } }], 'Set target'); setEditing(null) }} />
+      </Sheet>}
+      <div className="grid">
+        <Records title="Irregular and annual costs" collection="planned" rows={list(db, 'planned')} fresh={() => ({ yearly: true, categoryId: '' })}
+          columns={[{ head: 'Name', cell: (r) => r.label }, { head: 'Due', cell: (r) => r.dueDate, sort: (r) => r.dueDate }, { head: 'Amount', num: true, cell: (r) => money(r.amount) }]}
+          fields={[{ k: 'label', label: 'Name' }, { k: 'amount', label: 'Amount', type: 'money' }, { k: 'dueDate', label: 'Due', type: 'date' }, { k: 'categoryId', label: 'Category', type: 'select', options: [['', 'None'], ...options(db, ['expense'])] }, { k: 'yearly', label: 'Every year', type: 'check' }]} />
+        <Setting title="Budget settings" id="budgetSettings" fields={[{ k: 'floor', label: 'Keep at least this much in checking', type: 'money' }, { k: 'otherReserved', label: 'Other money set aside', type: 'money' }, { k: 'ceiling', label: 'Optional monthly spending ceiling', type: 'money', optional: true }, { k: 'startMonth', label: 'Count carryover from', type: 'month', optional: true }]} />
+        <Records title="Baseline take-home (your own figure)" collection="baselines" rows={list(db, 'baselines')} fresh={() => ({ fromMonth: today.slice(0, 7) })} prepare={(v) => ({ ...v, id: v.fromMonth })}
+          empty="Worked out from paychecks of jobs not marked supplemental." columns={[{ head: 'From', cell: (r) => r.fromMonth }, { head: 'Monthly', num: true, cell: (r) => money(r.amount) }]}
+          fields={[{ k: 'fromMonth', label: 'From month', type: 'month' }, { k: 'amount', label: 'Monthly amount', type: 'money' }]} />
+      </div>
+      <Card title="Paycheck by paycheck">
+        <Table rows={b.paychecks} keyOf={(p: any) => p.date} empty="Enter jobs and a paycheck to plan by pay date."
+          columns={[{ head: 'Pay date', cell: (p: any) => p.date }, { head: 'Take-home', num: true, cell: (p: any) => money(p.takeHome) }, { head: 'Everyday', num: true, cell: (p: any) => money(p.everyday) }, { head: 'Set aside', num: true, cell: (p: any) => money(p.setAside) }, { head: 'Left', num: true, cell: (p: any) => <span className={p.left < 0 ? 'bad' : ''}>{money(p.left)}</span> }]} />
+      </Card>
+    </>
+  )
+}
+
+function Bills() {
+  const { db, a, store, canEdit, run } = useApp()
+  const cash = a.cash
+  const careful = cash.scenarios.find((s: any) => s.mode === 'conservative')
+  const kinds: [string, string][] = [['bill', 'Bill'], ['income', 'Income'], ['payment', 'Card or loan payment']]
+  const every: [string, string][] = [['month', 'Monthly'], ['week', 'Weekly'], ['twoWeeks', 'Every two weeks'], ['twiceMonth', 'Twice a month'], ['quarter', 'Quarterly'], ['halfYear', 'Twice a year'], ['year', 'Yearly'], ['once', 'Once']]
+  const known = new Set(list(db, 'schedules').map((s) => merchantKey(s.name)))
+  const found = a.recurring.filter((r: any) => !known.has(merchantKey(r.name)))
+  return (
+    <>
+      <Card title="Balance ahead">
+        {careful ? <><LineChart series={cash.scenarios.map((s: any) => ({ name: s.mode === 'conservative' ? 'Cautious' : s.mode === 'planned' ? 'Budgeted' : 'Usual', points: s.points.map((p: any) => p.balance) }))} labels={[careful.points[0]?.date, careful.points.at(-1)?.date]} />
+          <p>{careful.belowZero ? <span className="bad">▲ Cautious forecast goes below zero on {careful.belowZero}.</span> : careful.belowFloor ? <span className="warn">● Dips below your floor on {careful.belowFloor}.</span> : <span className="good">✓ Stays above your floor. Lowest: {money(careful.lowest.balance)} on {careful.lowest.date}.</span>}</p></> : <Empty>Add a checking account to forecast.</Empty>}
+        {cash.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
+      </Card>
+      <Card title="Coming up">
+        <Table rows={cash.events} keyOf={(e: any) => e.label + e.date + e.scheduleId} page={20}
+          columns={[{ head: 'Date', cell: (e: any) => e.date }, { head: 'What', cell: (e: any) => <>{e.label}{e.overdue && <em className="bad"> overdue</em>}{!e.confirmed && <span className="muted"> (estimate)</span>}</> }, { head: 'Amount', num: true, cell: (e: any) => <span className={e.amount > 0 ? 'good' : ''}>{money(e.amount, true)}</span> },
+            { head: '', cell: (e: any) => canEdit && e.scheduleId ? <button className="quiet" onClick={() => run(() => store.apply([{ c: 'done', id: safeId(`${e.scheduleId}|${e.dueDate}`), v: { id: safeId(`${e.scheduleId}|${e.dueDate}`), scheduleId: e.scheduleId, dueDate: e.dueDate } }], 'Mark dealt with'), 'Marked as dealt with')}>Done</button> : null }]} />
+      </Card>
+      <Records title="Scheduled bills and income" collection="schedules" rows={list(db, 'schedules')} fresh={() => ({ kind: 'bill', every: 'month', confirmed: true, bills: [] })}
+        columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'How often', cell: (r) => every.find((x) => x[0] === r.every)?.[1] }, { head: 'Amount', num: true, cell: (r) => money(r.amount), sort: (r) => r.amount }]}
+        fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: kinds }, { k: 'every', label: 'How often', type: 'select', options: every }, { k: 'amount', label: 'Usual amount', type: 'money' }, { k: 'firstDate', label: 'A due date', type: 'date' },
+          { k: 'accountId', label: 'Paid from', type: 'select', options: [['', 'Main account'], ...options(db, ['asset'])] }, { k: 'categoryId', label: 'Category', type: 'select', options: [['', 'None'], ...options(db, ['expense'])] },
+          { k: 'liabilityId', label: 'Card or loan it pays', type: 'select', options: [['', 'None'], ...options(db, ['liability'])], show: (v) => v.kind === 'payment' }, { k: 'variable', label: 'Amount varies', type: 'check' }, { k: 'highAmount', label: 'Highest to expect', type: 'money', show: (v) => v.variable }, { k: 'confirmed', label: 'Can be counted on', type: 'check' }]} />
+      {!!found.length && <Card title="Repeating charges noticed in your records">
+        <Table rows={found} keyOf={(r: any) => r.name} columns={[{ head: 'Payee', cell: (r: any) => r.name }, { head: 'Cadence', cell: (r: any) => r.cadence }, { head: 'Yearly', num: true, cell: (r: any) => money(r.yearly), sort: (r: any) => r.yearly }, { head: 'Next', cell: (r: any) => r.nextDate },
+          { head: '', cell: (r: any) => canEdit ? <button className="quiet" onClick={() => run(() => { const id = uid(); return store.apply([{ c: 'schedules', id, v: { id, name: r.name, kind: 'bill', every: r.cadence === 'weekly' ? 'week' : r.cadence === 'yearly' ? 'year' : r.cadence === 'quarterly' ? 'quarter' : 'month', amount: r.typical, firstDate: r.nextDate, categoryId: r.rows[0]?.categoryId ?? '', confirmed: true, variable: r.high > r.low, highAmount: r.high > r.low ? r.high : 0, bills: [] } }], 'Schedule bill') }, 'Added to scheduled bills')}>Track</button> : null }]} />
+      </Card>}
+    </>
+  )
+}
+
+function Income() {
+  const { a } = useApp()
+  const months = new Map<string, number>()
+  for (const l of a.spending.income) months.set(l.name, l.total)
+  return (
+    <Card title="Where income came from this month">
+      <Bars items={[...months].map(([key, value]) => ({ key, value }))} />
+      <div className="stats">
+        <Stat label="Baseline take-home (monthly)" value={money(a.budget.baseline)} />
+        <Stat label="Supplemental this month" value={money(a.budget.supplemental)} />
+        <Stat label="Kept after tax, monthly" value={a.plan.supplemental ? money(a.plan.supplemental.monthly) : '—'} note={a.plan.supplemental ? `${(a.plan.supplemental.retentionBp / 100).toFixed(0)}% of gross` : 'No supplemental job recorded'} />
+      </div>
+      <p className="muted">Jobs, paychecks and taxes are under Plan.</p>
+    </Card>
+  )
+}
+
+export default function Money({ params }: { params: URLSearchParams }) {
+  const [tab, setTab] = useState(params.get('tab') ?? 'Transactions')
+  const ids = params.get('ids')?.split(',') ?? []
+  return (
+    <>
+      <Tabs tabs={['Transactions', 'Budget', 'Bills', 'Income', 'Accounts']} value={tab} onChange={setTab} />
+      {tab === 'Transactions' && <Transactions ids={ids} />}
+      {tab === 'Budget' && <BudgetTab />}
+      {tab === 'Bills' && <Bills />}
+      {tab === 'Income' && <Income />}
+      {tab === 'Accounts' && <Accounts />}
+    </>
+  )
+}

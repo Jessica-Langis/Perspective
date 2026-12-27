@@ -1,0 +1,116 @@
+// Statement import: column detection, categories, duplicates, transfers, rollback.
+import { engine } from '../engine.ts'
+import { list, uid, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+import { dayGap } from '../data/format.ts'
+import { categorySide, moneySide, suggest, applyRule } from './rules.ts'
+
+export type Mapping = {
+  skipLines: number; date: number; dateFormat: 'monthDayYear' | 'yearMonthDay' | 'dayMonthYear'; description: number
+  memo?: number | null; amount?: number | null; moneyOut?: number | null; moneyIn?: number | null; flipSign: boolean; externalId?: number | null
+}
+
+/** Guesses the columns from the first rows. `confident` is false when a required column was not found. */
+export function detectMapping(sample: string[][]): { mapping: Mapping; confident: boolean; header: string } {
+  const dateLike = /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/
+  let head = sample.findIndex((r) => r.some((c) => /date/i.test(c)) && r.length > 1 && !r.some((c) => dateLike.test(c.trim())))
+  const names = head >= 0 ? sample[head].map((c) => c.trim().toLowerCase()) : []
+  const find = (...res: RegExp[]) => { for (const re of res) { const i = names.findIndex((n) => re.test(n)); if (i >= 0) return i } return null }
+  const data = sample.slice(head + 1)
+  const first = data[0] ?? []
+  let date = find(/^(trans.*|posting |posted )?date/, /date/) ?? first.findIndex((c) => dateLike.test(c.trim()))
+  const out = find(/^debit/, /withdrawal/, /money out/)
+  const into = find(/^credit$/, /^credit amount/, /deposit/, /money in/)
+  const split = out !== null && into !== null
+  let amount = split ? null : find(/^amount/, /amount/)
+  if (amount === null && !split) { const i = first.findIndex((c, i) => i !== date && /^\(?-?\$?[\d,]+\.\d{2}\)?-?$/.test(c.trim())); amount = i >= 0 ? i : null }
+  let description = find(/^description/, /payee/, /merchant/, /name/, /memo/, /detail/)
+  if (description === null) description = first.findIndex((c, i) => i !== date && i !== amount && /[a-z]{3}/i.test(c))
+  const values = data.map((r) => r[date]?.trim() ?? '').filter(Boolean)
+  const parts = values.map((v) => v.split(/[/.-]/))
+  const dateFormat = parts.some((p) => p[0]?.length === 4) ? 'yearMonthDay' : parts.some((p) => Number(p[0]) > 12) ? 'dayMonthYear' : 'monthDayYear'
+  const confident = date >= 0 && description >= 0 && (split || amount !== null)
+  return {
+    mapping: { skipLines: head + 1, date: Math.max(date, 0), dateFormat, description: Math.max(description, 0), amount, moneyOut: split ? out : null,
+      moneyIn: split ? into : null, flipSign: false, memo: find(/^memo$/, /notes?$/) === description ? null : find(/^memo$/, /notes?$/), externalId: find(/reference|transaction id|fitid/) },
+    confident,
+    header: names.join('|'),
+  }
+}
+
+export type PreviewRow = { line: number; status: 'new' | 'duplicate' | 'transfer' | 'error'; error?: string; txn?: Txn; why?: string; matchId?: string }
+
+const counterpart = (db: DB, accountId: string, amount: number, date: string, used: Set<string>) =>
+  (list(db, 'txns') as Txn[]).find((t) => {
+    if (t.voided || used.has(t.id) || t.postings.length !== 2) return false
+    const side = moneySide(db, t)
+    const other = categorySide(db, t)
+    return !!side && !!other && side.accountId !== accountId && side.amount === -amount && Math.abs(dayGap(t.date, date)) <= 4 &&
+      /transfer|xfer|payment|autopay|online pmt|thank you/i.test(t.description)
+  })
+
+export function previewImport(db: DB, accountId: string, text: string, mapping: Mapping): PreviewRow[] {
+  const rows = engine<any[]>('csvParse', { text, mapping })
+  const existing = new Map<string, number>()
+  const ids = new Set<string>()
+  for (const t of list(db, 'txns') as Txn[]) {
+    const side = t.postings.find((p) => p.accountId === accountId)
+    if (!side || t.voided) continue
+    const prints = t.prints?.[accountId] ?? t.print
+    if (prints) existing.set(prints, (existing.get(prints) ?? 0) + 1)
+    if (t.externalId) ids.add(`${accountId}|${t.externalId}`)
+  }
+  const used = new Set<string>()
+  return rows.map((r): PreviewRow => {
+    if (r.error) return { line: r.line, status: 'error', error: `${r.error} (${r.raw.join(', ').slice(0, 80)})` }
+    const p = r.parsed
+    // The n-th repeat of a row is a duplicate only if n copies are already recorded.
+    const duplicate = p.externalId ? ids.has(`${accountId}|${p.externalId}`) : (existing.get(p.fingerprint) ?? 0) > p.occurrence
+    const draft: Txn = { id: uid(), date: p.date, description: p.description, memo: p.memo, print: p.fingerprint, externalId: p.externalId,
+      postings: [{ accountId, amount: p.amount }, { accountId: p.amount < 0 ? 'uncategorized-expense' : 'uncategorized-income', amount: -p.amount }] }
+    if (duplicate) return { line: r.line, status: 'duplicate', txn: draft }
+    const match = counterpart(db, accountId, p.amount, p.date, used)
+    if (match) { used.add(match.id); return { line: r.line, status: 'transfer', txn: draft, matchId: match.id, why: `Other side of "${match.description}" on ${match.date}` } }
+    const s = suggest(db, draft)
+    let txn: Txn = { ...draft, postings: [draft.postings[0], { accountId: s.categoryId, amount: -p.amount }] }
+    if (s.rule) txn = applyRule(db, s.rule, txn) ?? txn
+    return { line: r.line, status: 'new', txn, why: s.why }
+  })
+}
+
+export function importOps(db: DB, accountId: string, fileName: string, rows: PreviewRow[], header: string, mapping: Mapping, today: string): Op[] {
+  const batchId = uid()
+  const ops: Op[] = []
+  const merged: { id: string; before: Txn }[] = []
+  let added = 0
+  for (const r of rows) {
+    if (r.status === 'new') { ops.push({ c: 'txns', id: r.txn!.id, v: { ...r.txn!, batchId } }); added++ }
+    if (r.status === 'transfer') {
+      // One transfer, not an expense and an income.
+      const old = db.txns.get(r.matchId!) as Txn
+      const side = moneySide(db, old)!
+      merged.push({ id: old.id, before: old })
+      const prints = { [side.accountId]: old.print ?? '', [accountId]: r.txn!.print ?? '' }
+      ops.push({ c: 'txns', id: old.id, v: { ...old, prints, postings: [side, { accountId, amount: -side.amount }] } })
+    }
+  }
+  if (!ops.length) return []
+  const dates = rows.flatMap((r) => (r.txn ? [r.txn.date] : [])).sort()
+  ops.push({ c: 'batches', id: batchId, v: { id: batchId, date: today, accountId, fileName, added, merged, from: dates[0], to: dates.at(-1),
+    duplicates: rows.filter((r) => r.status === 'duplicate').length, rejected: rows.filter((r) => r.status === 'error').length, reversed: false } })
+  if (header) ops.push({ c: 'mappings', id: hashId(header), v: { id: hashId(header), header, mapping, accountId } })
+  return ops
+}
+
+export const hashId = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return `m${(h >>> 0).toString(16)}` }
+export const savedMapping = (db: DB, header: string): Rec | undefined => (header ? db.mappings.get(hashId(header)) : undefined)
+
+/** Removes what an import added and puts merged transfers back as they were. */
+export function reverseOps(db: DB, batchId: string): Op[] {
+  const batch = db.batches.get(batchId)
+  if (!batch || batch.reversed) return []
+  return [
+    ...(list(db, 'txns') as Txn[]).filter((t) => t.batchId === batchId).map((t): Op => ({ c: 'txns', id: t.id, v: null })),
+    ...(batch.merged as { id: string; before: Txn }[]).filter((m) => db.txns.has(m.id)).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
+    { c: 'batches', id: batchId, v: { ...batch, reversed: true } },
+  ]
+}

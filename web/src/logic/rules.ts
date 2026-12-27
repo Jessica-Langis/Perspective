@@ -1,0 +1,85 @@
+// Household rules learned from corrections. Deterministic: a rule applies when
+// every condition holds; the highest priority, then most specific, wins.
+import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+
+export type Rule = Rec & {
+  contains: string; accountId?: string; min?: number | null; max?: number | null
+  categoryId?: string; merchant?: string; projectId?: string; priority: number; enabled: boolean; except?: string[]
+  source: 'learned' | 'manual'; uses?: number
+}
+
+/** The words of a description that identify the payee. */
+export function merchantKey(description: string) {
+  return description.toLowerCase().replace(/\b(pos|debit|credit|card|purchase|ach|payment|pmt|recurring|checkcard|visa|mc)\b/g, ' ')
+    .replace(/[#*]?\b\w*\d\w*\b/g, ' ').replace(/[^a-z& ]+/g, ' ').trim().split(/\s+/).slice(0, 3).join(' ')
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim()
+
+export const moneySide = (db: DB, t: Txn) => t.postings.find((p) => ['asset', 'liability'].includes(db.accounts.get(p.accountId)?.kind))
+export const categorySide = (db: DB, t: Txn) => t.postings.find((p) => ['expense', 'income'].includes(db.accounts.get(p.accountId)?.kind))
+
+export function matches(db: DB, r: Rule, t: Txn) {
+  if (!r.enabled || r.except?.includes(t.id)) return false
+  if (r.contains && !` ${norm(t.description)} `.includes(norm(r.contains))) return false
+  const side = moneySide(db, t)
+  if (r.accountId && side?.accountId !== r.accountId) return false
+  const size = Math.abs(side?.amount ?? 0)
+  if (r.min != null && size < r.min) return false
+  if (r.max != null && size > r.max) return false
+  return true
+}
+
+const weight = (r: Rule) => r.priority * 1000 + (r.accountId ? 100 : 0) + (r.min != null || r.max != null ? 50 : 0) + norm(r.contains).length
+export const ranked = (db: DB) => (list(db, 'rules') as Rule[]).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id))
+export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t))
+
+/** The transaction as the rule would make it, or null if nothing would change. A hand correction is never overwritten. */
+export function applyRule(db: DB, r: Rule, t: Txn): Txn | null {
+  if (t.locked) return null
+  const side = categorySide(db, t)
+  let next: Txn = t
+  const target = r.categoryId ? db.accounts.get(r.categoryId) : undefined
+  if (target && side && side.accountId !== target.id && t.postings.length === 2) {
+    next = { ...next, postings: next.postings.map((p) => (p === side ? { ...p, accountId: target.id } : p)) }
+  }
+  if (r.merchant && t.description !== r.merchant) next = { ...next, memo: next.memo || t.description, description: r.merchant }
+  if (r.projectId && t.projectId !== r.projectId) next = { ...next, projectId: r.projectId }
+  return next === t ? null : next
+}
+
+export function preview(db: DB, r: Rule) {
+  return (list(db, 'txns') as Txn[]).filter((t) => !t.voided && matches(db, r, t)).map((t) => ({ before: t, after: applyRule(db, r, t) }))
+    .filter((x): x is { before: Txn; after: Txn } => !!x.after)
+}
+
+export const historyOps = (db: DB, r: Rule): Op[] => preview(db, r).map((x) => ({ c: 'txns', id: x.after.id, v: x.after }))
+
+/** Rules that could both claim a transaction but disagree. */
+export function conflicts(db: DB, r: Rule) {
+  const hit = (list(db, 'txns') as Txn[]).filter((t) => matches(db, r, t))
+  return ranked(db).filter((o) => o.id !== r.id && o.categoryId && r.categoryId && o.categoryId !== r.categoryId && hit.some((t) => matches(db, o, t)))
+}
+
+/**
+ * Category for a new transaction: a rule first, else what the same payee was
+ * last corrected to, but only when the corrections agree.
+ */
+export function suggest(db: DB, t: Txn): { categoryId: string; why: string; rule?: Rule } {
+  const amount = moneySide(db, t)?.amount ?? 0
+  const rule = ruleFor(db, t)
+  if (rule?.categoryId) return { categoryId: rule.categoryId, why: `Rule: "${rule.contains}"`, rule }
+  const key = merchantKey(t.description)
+  if (key) {
+    const seen = new Map<string, number>()
+    for (const o of list(db, 'txns') as Txn[]) {
+      if (o.voided || merchantKey(o.description) !== key) continue
+      const side = categorySide(db, o)
+      if (side && ![UNCAT_IN, UNCAT_OUT].includes(side.accountId) && (side.amount > 0) === (amount < 0)) seen.set(side.accountId, (seen.get(side.accountId) ?? 0) + 1)
+    }
+    const total = [...seen.values()].reduce((a, b) => a + b, 0)
+    const best = [...seen].sort((a, b) => b[1] - a[1])[0]
+    if (best && total >= 2 && best[1] / total >= 0.8) return { categoryId: best[0], why: `${best[1]} of ${total} earlier "${key}" entries` }
+  }
+  return { categoryId: amount < 0 ? UNCAT_OUT : UNCAT_IN, why: 'Not recognised yet' }
+}

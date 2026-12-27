@@ -1,0 +1,15 @@
+[package]
+name = "hfi-ledger"
+description = "Double-entry records and CSV reading (no I/O)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hfi-calc = { path = "../hfi-calc" }
+serde.workspace = true
+csv = "1"
+
+[lints]
+workspace = true

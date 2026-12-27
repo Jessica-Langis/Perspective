@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { loadEngine, engine } from './engine.ts'
+import { CONFIG, makeApi, type Api } from './data/google.ts'
+import { createStore, googleBackend, memoryBackend, type Store } from './data/store.ts'
+import { demoOps } from './data/demo.ts'
+import { toWorld } from './data/model.ts'
+import { todayText } from './data/format.ts'
+import { AppProvider } from './ui/app.tsx'
+import { applyLook, loadLook, type Look } from './ui/themes.ts'
+import Home from './pages/Home.tsx'
+import Money from './pages/Money.tsx'
+import Explore from './pages/Explore.tsx'
+import Plan from './pages/Plan.tsx'
+import Wealth from './pages/Wealth.tsx'
+import Documents from './pages/Documents.tsx'
+import Settings from './pages/Settings.tsx'
+
+const PAGES = [['home', 'Home', '⌂'], ['money', 'Money', '$'], ['explore', 'Explore', '◔'], ['plan', 'Plan', '⚑'], ['wealth', 'Wealth', '▲'], ['documents', 'Documents', '▤']] as const
+const SESSION_KEY = 'perspective-session'
+
+declare global { interface Window { google?: any } }
+
+function SignIn({ api, onSignedIn, onDemo }: { api: Api | null; onSignedIn: () => void; onDemo: () => void }) {
+  const button = useRef<HTMLDivElement>(null)
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    if (!api) return
+    let gone = false
+    const start = async () => {
+      const nonce = await api.nonce()
+      if (gone || !window.google) return
+      window.google.accounts.id.initialize({ client_id: CONFIG.clientId, nonce, callback: async (r: { credential: string }) => {
+        try { setMessage('Checking…'); const s = await api.signIn(r.credential); sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); onSignedIn() } catch (e: any) { setMessage(e.message); void start() }
+      } })
+      window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', shape: 'pill' })
+    }
+    const script = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: () => void start().catch((e) => setMessage(e.message)), onerror: () => setMessage('Google sign-in could not load.') })
+    document.head.append(script)
+    return () => { gone = true; script.remove() }
+  }, [api])
+  return (
+    <main className="signin" style={{ backgroundImage: "url(art/woodland/backdrop.webp)" }}>
+      <div className="card">
+        <img src="art/woodland/logo.webp" alt="" />
+        <h1>Perspective</h1>
+        <p>Your household’s private wealth studio.</p>
+        {api ? <div ref={button} className="google" /> : <p className="muted">Google sign-in is not set up for this copy yet. See the setup guide.</p>}
+        {message && <p className="error" role="alert">{message}</p>}
+        <button className="quiet" onClick={onDemo}>Explore with invented sample data</button>
+      </div>
+    </main>
+  )
+}
+
+function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api: Api | null; demo: boolean; onExit: () => void; look: Look; setLook: (l: Look) => void }) {
+  useSyncExternalStore(store.subscribe, () => store.version)
+  const [route, setRoute] = useState(location.hash.slice(2) || 'home')
+  const [month, setMonth] = useState(todayText().slice(0, 7))
+  const [toast, setToast] = useState('')
+  const today = todayText()
+  useEffect(() => { const f = () => { setRoute(location.hash.slice(2) || 'home'); window.scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const db = store.db
+  const analysis = useMemo(() => { try { return { a: engine('analyze', toWorld(db, today, month)) } } catch (e: any) { return { error: e.message as string } } }, [db, today, month])
+  const say = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? '' : t)), 6000) }, [])
+  const run = useCallback(async (fn: () => Promise<unknown>, done?: string) => {
+    try { await fn(); if (done) say(done) } catch (e: any) { say(e.message); if (e.code === 'auth_required') onExit() }
+  }, [say, onExit])
+  const [page, query] = route.split('?')
+  const params = new URLSearchParams(query)
+  const role = demo ? 'owner' : api?.session?.role ?? 'viewer'
+  const title = PAGES.find((p) => p[0] === page)?.[1] ?? 'Settings'
+  return (
+    <div className="shell">
+      <nav aria-label="Main">
+        <a className="brand" href="#/home"><img src={`art/${look.theme}/logo.webp`} alt="" /><span>Perspective</span></a>
+        {PAGES.map(([id, label, icon]) => <a key={id} href={`#/${id}`} aria-current={page === id ? 'page' : undefined}><i aria-hidden="true">{icon}</i>{label}</a>)}
+      </nav>
+      <div className="content">
+        <header className="top" style={{ backgroundImage: `var(--veil), url(art/${look.theme}/backdrop.webp)` }}>
+          <h1>{title}</h1>
+          <div className="row">
+            {demo && <span className="pill">Sample data</span>}
+            {store.undoLabel && role !== 'viewer' && <button className="pill" onClick={() => run(() => store.undo(), 'Undone')}>↶ Undo</button>}
+            {!demo && <button className="pill" onClick={() => run(() => store.load(), 'Refreshed')}>Refresh</button>}
+            <a className="pill" href="#/settings">Settings</a>
+            <button className="pill" onClick={onExit}>{demo ? 'Leave sample' : 'Sign out'}</button>
+          </div>
+        </header>
+        <main>
+          {analysis.a ? (
+            <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { location.hash = `#/${r}` } }}>
+              {page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} /> : <Home />}
+            </AppProvider>
+          ) : <p className="error">The records could not be calculated: {analysis.error}</p>}
+        </main>
+      </div>
+      {toast && <div className="toast" role="status" onClick={() => setToast('')}>{toast}</div>}
+    </div>
+  )
+}
+
+export function Root() {
+  const [look, setLookState] = useState(loadLook)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+  const [live, setLive] = useState<{ store: Store; demo: boolean } | null>(null)
+  const api = useMemo(() => (CONFIG.scriptUrl && CONFIG.clientId ? makeApi(CONFIG.scriptUrl) : null), [])
+  useEffect(() => { applyLook(look) }, [look])
+
+  const open = useCallback(async (demo: boolean) => {
+    const store = createStore(demo ? memoryBackend(demoOps(todayText())) : googleBackend(api!))
+    try { setError(''); await store.load(); setLive({ store, demo }) } catch (e: any) { setError(e.message); sessionStorage.removeItem(SESSION_KEY) }
+  }, [api])
+
+  useEffect(() => {
+    loadEngine().then(() => {
+      setReady(true)
+      if (location.hash.includes('demo')) { location.hash = '#/home'; void open(true); return }
+      try { if (api?.restore(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null'))) void open(false) } catch { /* sign in again */ }
+    }, (e) => setError(e.message))
+  }, [api, open])
+
+  const exit = useCallback(() => { sessionStorage.removeItem(SESSION_KEY); if (live && !live.demo) void api?.signOut(); setLive(null); location.hash = '' }, [api, live])
+  if (!ready) return <p className="loading">{error || 'Opening…'}</p>
+  if (live) return <Shell store={live.store} demo={live.demo} api={live.demo ? null : api} onExit={exit} look={look} setLook={setLookState} />
+  return <>{error && <p className="error banner">{error}</p>}<SignIn api={api} onSignedIn={() => void open(false)} onDemo={() => void open(true)} /></>
+}
