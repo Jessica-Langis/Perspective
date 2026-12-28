@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { MonthlyPreview } from '../ui/pay.tsx'
-import { monthlyFrom } from '../logic/pay.ts'
+import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, type Field } from '../ui/kit.tsx'
 import { money, addMonths, monthName } from '../data/format.ts'
@@ -156,9 +156,9 @@ function Accounts() {
           { head: 'Balance', num: true, cell: (r) => money(a.balances[r.id], true), sort: (r) => a.balances[r.id] }]}
         fields={[{ k: 'name', label: 'Nickname', hint: 'Do not enter account numbers' }, { k: 'subtype', label: 'Type', type: 'select', options: types }, { k: 'closed', label: 'Archived', type: 'check' }]} />
       <Card title="Opening balance">
-        <p className="muted">Enter what an account held (a debt as a negative amount) on a date before your first import.</p>
-        <Form key={store.version} fields={[{ k: 'accountId', label: 'Account', type: 'select', options: rows.map((r): [string, string] => [r.id, r.name]) }, { k: 'date', label: 'As of', type: 'date' }, { k: 'amount', label: 'Balance', type: 'money' }]} value={{ date: today }} submit="Set opening balance"
-          onSave={async (v) => { const id = `open-${v.accountId}`; await store.apply([{ c: 'txns', id, v: v.amount ? { id, date: v.date, description: 'Opening balance', postings: [{ accountId: v.accountId, amount: v.amount }, { accountId: 'opening-balances', amount: -v.amount }] } : null }], 'Opening balance') }} />
+        <p className="muted">Enter what an account held on a date before your first import. For a card or loan, enter what you owe; no minus sign is needed.</p>
+        <Form key={store.version} fields={[{ k: 'accountId', label: 'Account', type: 'select', options: rows.map((r): [string, string] => [r.id, r.name]) }, { k: 'date', label: 'As of', type: 'date' }, { k: 'amount', label: 'Balance or amount owed', type: 'money' }, { k: 'overdrawn', label: 'Overdrawn (below zero)', type: 'check', show: (v) => db.accounts.get(v.accountId)?.kind === 'asset' }]} value={{ date: today }} submit="Set opening balance"
+          onSave={async (v) => { const id = `open-${v.accountId}`; const amount = openingBalance(db.accounts.get(v.accountId)?.kind, v.amount, v.overdrawn); await store.apply([{ c: 'txns', id, v: amount ? { id, date: v.date, description: 'Opening balance', postings: [{ accountId: v.accountId, amount }, { accountId: 'opening-balances', amount: -amount }] } : null }], 'Opening balance') }} />
       </Card>
       <Records title="Categories" collection="accounts" rows={list(db, 'accounts').filter((x) => x.kind === 'expense' || x.kind === 'income')} fresh={() => ({ kind: 'expense', subtype: '', necessity: 'discretionary', closed: false })}
         columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'Kind', cell: (r) => r.kind }, { head: 'Necessity', cell: (r) => r.necessity || '—' }]}

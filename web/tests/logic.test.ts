@@ -1,4 +1,4 @@
-import { annualGross, monthlyFrom, perPeriod } from '../src/logic/pay.ts'
+import { annualGross, monthlyFrom, openingBalance, perPeriod } from '../src/logic/pay.ts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { engine, loadEngine } from '../src/engine.ts'
@@ -133,5 +133,12 @@ describe('pay calculator', () => {
   it('leaves missing pay unknown, not zero', () => {
     expect(annualGross({ payBasis: 'salary', annualSalary: null })).toBeNull()
     expect(annualGross({ payBasis: 'hourly', hourlyRate: 5000, hoursPerWeek: null, paidWeeks: 52 })).toBeNull()
+  })
+})
+
+describe('opening balance', () => {
+  it('stores a debt as negative however it is typed', () => {
+    expect([openingBalance('liability', 50_000), openingBalance('liability', -50_000)]).toEqual([-50_000, -50_000])
+    expect([openingBalance('asset', 2_500), openingBalance('asset', 2_500, true), openingBalance('asset', -2_500)]).toEqual([2_500, -2_500, -2_500])
   })
 })

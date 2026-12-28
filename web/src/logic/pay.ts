@@ -16,3 +16,7 @@ export const perPeriod = (annual: number, frequency: string) => Math.round(annua
 
 /** A take-home figure given weekly, per paycheck or yearly, as a monthly average. */
 export const monthlyFrom = (amount: number, per: string) => Math.round((amount * PERIODS[per]) / 12)
+
+/** Phone number pads have no minus key: a debt is typed as the amount owed. */
+export const openingBalance = (kind: string | undefined, amount: number, overdrawn?: boolean) =>
+  kind === 'liability' || overdrawn ? 0 - Math.abs(amount) : amount
