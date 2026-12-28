@@ -136,6 +136,9 @@ pub struct Job {
     /// Two-letter state where the work is done; empty means the state of residence.
     pub work_state: String,
     pub wa_cares_exempt: bool,
+    /// Used until a paystub is entered: given by the owner, or estimated.
+    pub take_home_per_pay: Option<i64>,
+    pub take_home_estimated: bool,
 }
 
 impl Default for Job {
@@ -172,6 +175,8 @@ impl Default for Job {
             vesting: Vec::new(),
             work_state: String::new(),
             wa_cares_exempt: false,
+            take_home_per_pay: None,
+            take_home_estimated: false,
         }
     }
 }
@@ -413,6 +418,7 @@ impl Job {
             self.health_fsa_per_pay,
             self.health_fsa_limit.unwrap_or(0),
             self.dependent_care_per_pay,
+            self.take_home_per_pay.unwrap_or(0),
         ])?;
         if self.traditional_bp + self.roth_bp + self.after_tax_bp > 10_000
             || self.nonelective_bp > 10_000

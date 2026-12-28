@@ -8,6 +8,8 @@ use hfi_calc::limits::Status;
 use hfi_calc::plan::{feasibility, simulate, Debt, DebtTerms, Feasibility, Outcome, Run, Strategy};
 use hfi_calc::scenario::{compare, outlook, retirement_per_month, Base, Outlook};
 use hfi_calc::wealth::{self, invested_now, Ledger};
+use hfi_calc::model::{Household, PayKind};
+use hfi_calc::schedule::pay_dates;
 use hfi_calc::Date;
 use hfi_ledger::spending::{self, Category, Entry};
 use hfi_ledger::{insights, Kind};
@@ -723,6 +725,79 @@ fn strategy_name(s: Strategy) -> &'static str {
     }
 }
 
+/// Gives every job without a paystub a take-home figure, so its pay reaches the
+/// budget and the cash forecast. The owner's own figure wins over an estimate.
+pub fn expect_pay(w: &mut World) {
+    let Some(today) = Date::parse(&w.today) else { return };
+    let Some(pack) = hfi_calc::rules::pack_for(today.year().max(2027)) else { return };
+    let found: Vec<Option<i64>> = w
+        .household
+        .jobs
+        .iter()
+        .map(|job| {
+            let paystub = w.household.paychecks.iter().any(|p| p.job_id == job.id && p.kind == PayKind::Regular);
+            if paystub || job.take_home_per_pay.is_some_and(|n| n > 0) {
+                None
+            } else {
+                hfi_calc::estimate::take_home(&w.household, job, &pack, today)
+            }
+        })
+        .collect();
+    for (job, estimate) in w.household.jobs.iter_mut().zip(found) {
+        job.take_home_estimated = estimate.is_some();
+        if estimate.is_some() {
+            job.take_home_per_pay = estimate;
+        } else {
+            job.take_home_per_pay = job.take_home_per_pay.filter(|n| *n > 0);
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExpectedPay {
+    date: String,
+    job_id: String,
+    employer: String,
+    gross: i64,
+    take_home: i64,
+    /// "estimate" from gross pay, "yours" as typed on the job, or "paystub".
+    source: &'static str,
+}
+
+/// The coming pay dates of each job that no paycheck has been entered for yet.
+fn expected_pay(household: &Household, today: Date) -> Vec<ExpectedPay> {
+    let mut out = Vec::new();
+    for job in &household.jobs {
+        let latest = household
+            .paychecks
+            .iter()
+            .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
+            .max_by(|a, b| a.pay_date.cmp(&b.pay_date));
+        let (net, source) = match (latest, job.take_home_per_pay) {
+            (Some(check), _) => (check.take_home(), "paystub"),
+            (None, Some(net)) => (net, if job.take_home_estimated { "estimate" } else { "yours" }),
+            (None, None) => continue,
+        };
+        out.extend(
+            pay_dates(job, today, Date(today.0 + 92))
+                .into_iter()
+                .map(|d| d.text())
+                .filter(|d| !household.paychecks.iter().any(|p| p.job_id == job.id && p.pay_date == *d))
+                .map(|date| ExpectedPay {
+                    date,
+                    job_id: job.id.clone(),
+                    employer: job.employer.clone(),
+                    gross: job.gross_per_pay,
+                    take_home: net,
+                    source,
+                }),
+        );
+    }
+    out.sort_by(|a, b| (&a.date, &a.employer).cmp(&(&b.date, &b.employer)));
+    out
+}
+
 pub fn analyze(w: &World) -> Result<Value, String> {
     let c = Ctx::new(w)?;
     let today = c.today;
@@ -811,6 +886,12 @@ pub fn analyze(w: &World) -> Result<Value, String> {
         "scenarios": { "results": results, "replaceable": replaceable, "categories": names },
         "guidance": advice,
         "dataGaps": facts.data_gaps,
+        "expectedPay": expected_pay(household, today),
+        "monthlyBills": w.schedules.iter()
+            .filter(|s| s.kind != ScheduleKind::Income)
+            .filter(|s| s.end_date.as_deref().and_then(Date::parse).is_none_or(|end| end >= today))
+            .map(monthly)
+            .sum::<i64>(),
     }))
 }
 

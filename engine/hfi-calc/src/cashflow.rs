@@ -403,6 +403,7 @@ fn take_home(data: &Household, job: &Job, date: Date) -> Option<i64> {
                 .max_by(|a, b| a.pay_date.cmp(&b.pay_date))
         })
         .map(|p| p.take_home())
+        .or(job.take_home_per_pay)
 }
 
 /// Everything expected between the overdue limit and `end`, unpaid items only.
@@ -723,6 +724,17 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
                 );
             }
         }
+    }
+    // Pay worked out from gross, not from a paystub, is marked as an estimate.
+    let guessed: BTreeSet<String> = input
+        .household
+        .jobs
+        .iter()
+        .filter(|j| j.take_home_estimated)
+        .map(|j| format!("Pay: {}", j.employer))
+        .collect();
+    for event in out.iter_mut().filter(|e| e.kind == "pay") {
+        event.estimated = guessed.contains(&event.label);
     }
     for (label, due, cover) in covers {
         if let Some(e) = out

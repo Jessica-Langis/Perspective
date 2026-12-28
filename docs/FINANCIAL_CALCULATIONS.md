@@ -21,3 +21,13 @@ output-for-output with the desktop app. Known differences: the current month's
 baseline is not stored automatically; "still wanted" answers on recurring charges
 are not applied; the desktop optimiser, investment CSV and OFX import, shared-copy
 encryption and reconciliation screen are not offered.
+
+## Take-home before a paystub
+
+A job with no regular paycheck uses the owner's take-home figure if typed, else
+an estimate: gross less 2027 federal income tax (household wages, standard
+deduction, no credits or other income; Single if filing status is unset), Social
+Security, Medicare, Washington premiums (no tax for other states) and the
+contributions on the job. Health premiums and other deductions are not known.
+Estimates are labelled, are never stored as paychecks and do not enter the tax
+forecast. A paystub replaces them.

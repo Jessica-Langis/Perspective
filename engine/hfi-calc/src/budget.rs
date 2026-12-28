@@ -210,7 +210,7 @@ fn month_text(index: i64) -> String {
     )
 }
 
-fn pays_per_year(frequency: Frequency) -> i64 {
+pub(crate) fn pays_per_year(frequency: Frequency) -> i64 {
     match frequency {
         Frequency::Weekly => 52,
         Frequency::Biweekly => 26,
@@ -248,6 +248,7 @@ fn take_home(household: &Household, job: &Job) -> Option<i64> {
         .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
         .max_by(|a, b| a.pay_date.cmp(&b.pay_date))
         .map(|p| p.take_home())
+        .or(job.take_home_per_pay)
 }
 
 /// Supplemental jobs in an average month. None of it is baseline income.
@@ -271,9 +272,12 @@ pub fn supplemental_pay(household: &Household, today: Date) -> SupplementalPay {
             .iter()
             .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
             .max_by(|a, b| a.pay_date.cmp(&b.pay_date));
-        if let Some(check) = latest.filter(|_| !ended) {
-            out.gross += check.gross * pays_per_year(job.frequency) / 12;
-            out.take_home += check.take_home() * pays_per_year(job.frequency) / 12;
+        let pay = latest
+            .map(|p| (p.gross, p.take_home()))
+            .or_else(|| job.take_home_per_pay.map(|net| (job.gross_per_pay, net)));
+        if let Some((gross, net)) = pay.filter(|_| !ended) {
+            out.gross += gross * pays_per_year(job.frequency) / 12;
+            out.take_home += net * pays_per_year(job.frequency) / 12;
         }
     }
     out

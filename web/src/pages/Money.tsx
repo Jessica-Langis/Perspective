@@ -225,8 +225,14 @@ function Bills() {
   const every: [string, string][] = [['month', 'Monthly'], ['week', 'Weekly'], ['twoWeeks', 'Every two weeks'], ['twiceMonth', 'Twice a month'], ['quarter', 'Quarterly'], ['halfYear', 'Twice a year'], ['year', 'Yearly'], ['once', 'Once']]
   const known = new Set(list(db, 'schedules').map((s) => merchantKey(s.name)))
   const found = a.recurring.filter((r: any) => !known.has(merchantKey(r.name)))
+  const takeHome: number | null = a.budget.baseline
   return (
     <>
+      <div className="stats">
+        <Stat label="Take-home a month" value={takeHome === null ? 'Unknown' : money(takeHome)} note={takeHome === null ? 'Add your jobs under Plan' : 'from your jobs'} />
+        <Stat label="Scheduled bills a month" value={money(a.monthlyBills)} />
+        <Stat label="Left after bills" value={takeHome === null ? 'Unknown' : money(takeHome - a.monthlyBills)} note="before everyday spending" tone={takeHome !== null && takeHome < a.monthlyBills ? 'bad' : undefined} />
+      </div>
       <Card title="Balance ahead">
         {careful ? <><LineChart series={cash.scenarios.map((s: any) => ({ name: s.mode === 'conservative' ? 'Cautious' : s.mode === 'planned' ? 'Budgeted' : 'Usual', points: s.points.map((p: any) => p.balance) }))} labels={[careful.points[0]?.date, careful.points.at(-1)?.date]} />
           <p>{careful.belowZero ? <span className="bad">▲ Cautious forecast goes below zero on {careful.belowZero}.</span> : careful.belowFloor ? <span className="warn">● Dips below your floor on {careful.belowFloor}.</span> : <span className="good">✓ Stays above your floor. Lowest: {money(careful.lowest.balance)} on {careful.lowest.date}.</span>}</p></> : <Empty>Add a checking account to forecast.</Empty>}
@@ -234,7 +240,7 @@ function Bills() {
       </Card>
       <Card title="Coming up">
         <Table rows={cash.events} keyOf={(e: any) => e.label + e.date + e.scheduleId} page={20}
-          columns={[{ head: 'Date', cell: (e: any) => e.date }, { head: 'What', cell: (e: any) => <>{e.label}{e.overdue && <em className="bad"> overdue</em>}{!e.confirmed && <span className="muted"> (estimate)</span>}</> }, { head: 'Amount', num: true, cell: (e: any) => <span className={e.amount > 0 ? 'good' : ''}>{money(e.amount, true)}</span> },
+          columns={[{ head: 'Date', cell: (e: any) => e.date }, { head: 'What', cell: (e: any) => <>{e.label}{e.overdue && <em className="bad"> overdue</em>}{(!e.confirmed || (e.kind === 'pay' && e.estimated)) && <span className="muted"> (estimate)</span>}</> }, { head: 'Amount', num: true, cell: (e: any) => <span className={e.amount > 0 ? 'good' : ''}>{money(e.amount, true)}</span> },
             { head: '', cell: (e: any) => canEdit && e.scheduleId ? <button className="quiet" onClick={() => run(() => store.apply([{ c: 'done', id: safeId(`${e.scheduleId}|${e.dueDate}`), v: { id: safeId(`${e.scheduleId}|${e.dueDate}`), scheduleId: e.scheduleId, dueDate: e.dueDate } }], 'Mark dealt with'), 'Marked as dealt with')}>Done</button> : null }]} />
       </Card>
       <Records title="Scheduled bills and income" collection="schedules" rows={list(db, 'schedules')} fresh={() => ({ kind: 'bill', every: 'month', confirmed: true, bills: [] })}

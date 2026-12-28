@@ -4,6 +4,7 @@
 pub mod budget;
 pub mod cashflow;
 pub mod date;
+pub mod estimate;
 pub mod guidance;
 pub mod limits;
 pub mod model;

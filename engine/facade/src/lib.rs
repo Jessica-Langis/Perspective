@@ -26,7 +26,8 @@ pub fn dispatch(request: &str) -> String {
         let data = &req["data"];
         match req["op"].as_str().unwrap_or("") {
             "analyze" => {
-                let w: world::World = serde_json::from_value(data.clone()).map_err(|e| e.to_string())?;
+                let mut w: world::World = serde_json::from_value(data.clone()).map_err(|e| e.to_string())?;
+                assemble::expect_pay(&mut w);
                 assemble::analyze(&w)
             }
             "retirement" => {
