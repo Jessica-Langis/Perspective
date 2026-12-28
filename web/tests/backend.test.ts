@@ -130,6 +130,7 @@ describe('backup and restore', () => {
   it('restores the saved state after a preview and confirmation, keeping a safety copy', () => {
     put(editor, 'a1', { name: 'Original' })
     const made = g.post({ action: 'backup.create', session: editor }).backup
+    expect(made.name).toMatch(/^backup-\d{4}-\d\d-\d\d_(1[0-2]|[1-9])-\d\d-\d\d(am|pm)_manual\.json$/)
     put(editor, 'a1', { name: 'Changed' }, 1)
     put(editor, 'a2', { name: 'Added' })
     expect(g.post({ action: 'backup.preview', session: owner, name: made.name }).manifest.counts.accounts).toBe(1)

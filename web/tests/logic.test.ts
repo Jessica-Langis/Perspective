@@ -1,3 +1,4 @@
+import { backupText } from '../src/data/format.ts'
 import { annualGross, monthlyFrom, openingBalance, perPeriod } from '../src/logic/pay.ts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -140,5 +141,14 @@ describe('opening balance', () => {
   it('stores a debt as negative however it is typed', () => {
     expect([openingBalance('liability', 50_000), openingBalance('liability', -50_000)]).toEqual([-50_000, -50_000])
     expect([openingBalance('asset', 2_500), openingBalance('asset', 2_500, true), openingBalance('asset', -2_500)]).toEqual([2_500, -2_500, -2_500])
+  })
+})
+
+describe('backup names', () => {
+  it('reads old and new file names on a 12-hour clock', () => {
+    expect(backupText('backup-2026-12-28_3-05-12pm_manual.json')).toMatch(/^Dec 28, 2026.*3:05\sPM, made by you$/)
+    expect(backupText('backup-2026-12-28_12-07-00am_daily.json')).toMatch(/12:07\sAM, automatic$/)
+    expect(backupText('backup-2026-12-28T23-05-12-345Z-manual.json')).toMatch(/(AM|PM), made by you$/)
+    expect(backupText('something.json')).toBe('something.json')
   })
 })

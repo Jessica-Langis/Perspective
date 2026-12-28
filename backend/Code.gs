@@ -482,7 +482,8 @@ function backups_() {
     var f = files.next();
     if (/^backup-[\w-]+\.json$/.test(f.getName())) out.push(f);
   }
-  return out.sort(function (a, b) { return a.getName() < b.getName() ? 1 : -1; });
+  // Newest first. Names are written for people, so they do not sort by time.
+  return out.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
 }
 
 function publicBackup_(f) { return { name: f.getName(), size: f.getSize() }; }
@@ -493,7 +494,9 @@ function backup_(reason) {
   Object.keys(data.tables).forEach(function (t) { counts[t] = data.tables[t].length; });
   var body = JSON.stringify(data.tables);
   var manifest = { app: APP, schema: SCHEMA, revision: data.revision, reason: reason, created: new Date().toISOString(), counts: counts, sha256: hash_(body) };
-  var name = 'backup-' + manifest.created.replace(/[:.]/g, '-') + '-' + reason + '.json';
+  // Local time on a 12-hour clock, e.g. backup-2026-12-28_3-05-12pm_manual.json
+  var when = Utilities.formatDate(new Date(manifest.created), Session.getScriptTimeZone(), 'yyyy-MM-dd_h-mm-ssa').replace(/[AP]M$/, function (m) { return m.toLowerCase(); });
+  var name = 'backup-' + when + '_' + reason + '.json';
   DriveApp.getFolderById(folderId_('05 - Backups')).createFile(name, JSON.stringify({ manifest: manifest, body: body }), 'application/json');
   props_().deleteProperty('CHANGED');
   props_().setProperty('LAST_BACKUP', manifest.created);

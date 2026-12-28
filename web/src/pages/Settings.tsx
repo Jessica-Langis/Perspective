@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useApp, Setting } from '../ui/app.tsx'
 import { Card, Table, Stat } from '../ui/kit.tsx'
-import { download, todayText } from '../data/format.ts'
+import { download, todayText, backupText, whenText } from '../data/format.ts'
 import { exportData, readExport, restoreOps } from '../logic/backup.ts'
 import { THEMES, type Look } from '../ui/themes.ts'
 
@@ -36,10 +36,10 @@ export default function Settings({ look, setLook }: { look: Look; setLook: (l: L
       {api?.session && <Card title="Drive backups" aside={<>
         {canEdit && <button onClick={() => run(async () => { await api.call('backup.create'); setCloud({ list: (await api.call('backup.list')).backups }) }, 'Backup saved to Drive')}>Back up now</button>}
         <button className="quiet" onClick={() => run(async () => setCloud({ list: (await api.call('backup.list')).backups, status: isOwner ? await api.call('status') : undefined }))}>Refresh</button></>}>
-        {cloud.status && <div className="stats"><Stat label="Last backup" value={cloud.status.lastBackup?.slice(0, 10) ?? 'Never'} /><Stat label="Last Inbox check" value={cloud.status.lastScan?.slice(0, 16).replace('T', ' ') ?? 'Never'} /><Stat label="Schedules running" value={cloud.status.triggers.length} /><Stat label="People with access" value={cloud.status.users} /></div>}
-        <Table rows={cloud.list} keyOf={(b) => b.name} empty="Press Refresh to list backups." columns={[{ head: 'Backup', cell: (b) => b.name }, { head: '', cell: (b) => isOwner && <button className="quiet" onClick={() => run(async () => setCloud({ ...cloud, name: b.name, preview: await api.call('backup.preview', { name: b.name }) }))}>Preview restore</button> }]} />
+        {cloud.status && <div className="stats"><Stat label="Last backup" value={cloud.status.lastBackup ? whenText(new Date(cloud.status.lastBackup)) : 'Never'} /><Stat label="Last Inbox check" value={cloud.status.lastScan ? whenText(new Date(cloud.status.lastScan)) : 'Never'} /><Stat label="Schedules running" value={cloud.status.triggers.length} /><Stat label="People with access" value={cloud.status.users} /></div>}
+        <Table rows={cloud.list} keyOf={(b) => b.name} empty="Press Refresh to list backups." columns={[{ head: 'Backup', cell: (b) => <span title={b.name}>{backupText(b.name)}</span> }, { head: '', cell: (b) => isOwner && <button className="quiet" onClick={() => run(async () => setCloud({ ...cloud, name: b.name, preview: await api.call('backup.preview', { name: b.name }) }))}>Preview restore</button> }]} />
         {cloud.preview && <div>
-          <p>Made {cloud.preview.manifest.created.slice(0, 16).replace('T', ' ')}. Records now → after: {Object.entries(cloud.preview.manifest.counts).filter(([k, v]) => v || cloud.preview.current[k]).map(([k, v]) => `${k} ${cloud.preview.current[k]} → ${v}`).join(', ')}.</p>
+          <p>Made {whenText(new Date(cloud.preview.manifest.created))}. Records now → after: {Object.entries(cloud.preview.manifest.counts).filter(([k, v]) => v || cloud.preview.current[k]).map(([k, v]) => `${k} ${cloud.preview.current[k]} → ${v}`).join(', ')}.</p>
           <button className="danger" onClick={() => prompt('Type RESTORE to replace all records. A safety backup is taken first.') === 'RESTORE' && run(async () => { await api.call('backup.restore', { name: cloud.name, confirm: 'RESTORE' }); await store.load(); setCloud({ list: [] }) }, 'Restored from Drive')}>Restore this backup</button>
         </div>}
       </Card>}

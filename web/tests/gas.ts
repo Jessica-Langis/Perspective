@@ -35,8 +35,10 @@ export function fakeGoogle(opts: { users?: string; clientId?: string } = {}) {
   }
   const file = (name: string, bytes: Buffer, mime: string, parent?: string) => {
     const id = 'D' + ++ids
+    const created = new Date(Date.now() + ids)
     const f = {
       id, parent, name, bytes, mime,
+      getDateCreated: () => created,
       getId: () => id, getName: () => f.name, getMimeType: () => mime, getSize: () => bytes.length,
       getBlob: () => ({ getBytes: () => bytes, getDataAsString: () => bytes.toString() }),
       getParents: () => iter(f.parent ? [folders.get(f.parent)] : []),
@@ -89,6 +91,11 @@ export function fakeGoogle(opts: { users?: string; clientId?: string } = {}) {
       DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5' },
       computeDigest: (a: string, v: any) => [...createHash(a).update(typeof v === 'string' ? v : Buffer.from(v)).digest()],
       getUuid: () => randomUUID(),
+      formatDate: (d: Date, zone: string, pattern: string) => {
+        if (pattern !== 'yyyy-MM-dd_h-mm-ssa') throw new Error('unexpected pattern')
+        const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }).formatToParts(d).map((x) => [x.type, x.value]))
+        return `${p.year}-${p.month}-${p.day}_${p.hour}-${p.minute}-${p.second}${p.dayPeriod}`
+      },
       base64Encode: (b: any) => Buffer.from(b).toString('base64'),
       base64Decode: (s: string) => [...Buffer.from(s, 'base64')],
       newBlob: (data: any, mime?: string, name?: string) => {
@@ -96,6 +103,7 @@ export function fakeGoogle(opts: { users?: string; clientId?: string } = {}) {
         return { bytes, mime, name, getBytes: () => bytes }
       },
     },
+    Session: { getScriptTimeZone: () => 'America/Los_Angeles' },
     DriveApp: {
       createFolder: (n: string) => folder(n),
       getFolderById: (id: string) => folders.get(id),

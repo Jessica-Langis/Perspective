@@ -24,3 +24,17 @@ export function download(name: string, data: BlobPart, type = 'text/csv') {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+
+/** A moment as people here write it: this device's time, 12-hour clock. */
+export const whenText = (d: Date) => d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+const REASONS: Record<string, string> = { manual: 'made by you', daily: 'automatic', 'before-restore': 'before a restore' }
+
+/** A Drive backup file name in plain words; both the old and the newer naming. */
+export function backupText(name: string) {
+  const old = name.match(/^backup-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-\d{3}Z-([\w-]+)\.json$/)
+  const now = name.match(/^backup-(\d{4})-(\d\d)-(\d\d)_(\d\d?)-(\d\d)-\d\d(am|pm)_([\w-]+)\.json$/)
+  if (old) return `${whenText(new Date(`${old[1]}T${old[2]}:${old[3]}:${old[4]}Z`))}, ${REASONS[old[5]] ?? old[5]}`
+  if (now) return `${whenText(new Date(+now[1], +now[2] - 1, +now[3], (+now[4] % 12) + (now[6] === 'pm' ? 12 : 0), +now[5]))}, ${REASONS[now[7]] ?? now[7]}`
+  return name
+}
