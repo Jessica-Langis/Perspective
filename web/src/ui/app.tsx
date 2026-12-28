@@ -16,9 +16,9 @@ export const AppProvider = Ctx.Provider
 export const useApp = () => useContext(Ctx)!
 
 /** A list of one kind of record with add, edit and delete. */
-export function Records({ title, collection, rows, columns, fields, fresh, prepare, aside, empty, children }: {
+export function Records({ title, collection, rows, columns, fields, fresh, prepare, aside, empty, preview, previewBefore, children }: {
   title: string; collection: Collection; rows: Rec[]; columns: Column<any>[]; fields: Field[] | ((r: Rec) => Field[]); fresh?: () => object
-  prepare?: (v: any) => any; aside?: ReactNode; empty?: string; children?: ReactNode
+  prepare?: (v: any) => any; aside?: ReactNode; empty?: string; preview?: (text: any) => ReactNode; previewBefore?: string; children?: ReactNode
 }) {
   const { store, canEdit } = useApp()
   const [editing, setEditing] = useState<Rec | null>(null)
@@ -29,7 +29,7 @@ export function Records({ title, collection, rows, columns, fields, fresh, prepa
       <Table rows={rows} columns={columns} keyOf={(r) => r.id} onRow={canEdit ? setEditing : undefined} empty={empty} />
       {editing && (
         <Sheet title={`${isNew ? 'Add' : 'Edit'} · ${title}`} onClose={() => setEditing(null)}>
-          <Form fields={typeof fields === 'function' ? fields(editing) : fields} value={editing}
+          <Form fields={typeof fields === 'function' ? fields(editing) : fields} value={editing} preview={preview} previewBefore={previewBefore}
             onSave={async (v) => { const record = prepare ? prepare(v) : v; await store.apply([{ c: collection, id: record.id, v: record }], `Save ${title}`); setEditing(null) }}
             onDelete={isNew ? undefined : async () => { await store.apply([{ c: collection, id: editing.id, v: null }], `Delete ${title}`); setEditing(null) }} />
         </Sheet>)}

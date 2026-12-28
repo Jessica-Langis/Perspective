@@ -1,3 +1,4 @@
+import { annualGross, monthlyFrom, perPeriod } from '../src/logic/pay.ts'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { engine, loadEngine } from '../src/engine.ts'
@@ -118,5 +119,19 @@ describe('explorer and export', () => {
   })
   it('defuses spreadsheet formulas', () => {
     expect(toCsv([['=1+1', '@x', 5]])).not.toMatch(/^=|,@/)
+  })
+})
+
+describe('pay calculator', () => {
+  it('breaks a salary down and builds an hourly rate up', () => {
+    const salary = annualGross({ payBasis: 'salary', annualSalary: 10_400_000 })!
+    expect([perPeriod(salary, 'weekly'), perPeriod(salary, 'biweekly'), perPeriod(salary, 'monthly')]).toEqual([200_000, 400_000, 866_667])
+    expect(annualGross({ payBasis: 'hourly', hourlyRate: 5000, hoursPerWeek: 40, paidWeeks: 52 })).toBe(10_400_000)
+    expect(annualGross({ payBasis: 'paycheck', grossPerPay: 400_000, frequency: 'biweekly' })).toBe(10_400_000)
+    expect(monthlyFrom(300_000, 'biweekly')).toBe(650_000)
+  })
+  it('leaves missing pay unknown, not zero', () => {
+    expect(annualGross({ payBasis: 'salary', annualSalary: null })).toBeNull()
+    expect(annualGross({ payBasis: 'hourly', hourlyRate: 5000, hoursPerWeek: null, paidWeeks: 52 })).toBeNull()
   })
 })

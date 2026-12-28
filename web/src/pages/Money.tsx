@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { MonthlyPreview } from '../ui/pay.tsx'
+import { monthlyFrom } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, type Field } from '../ui/kit.tsx'
 import { money, addMonths, monthName } from '../data/format.ts'
@@ -201,9 +203,11 @@ function BudgetTab() {
           columns={[{ head: 'Name', cell: (r) => r.label }, { head: 'Due', cell: (r) => r.dueDate, sort: (r) => r.dueDate }, { head: 'Amount', num: true, cell: (r) => money(r.amount) }]}
           fields={[{ k: 'label', label: 'Name' }, { k: 'amount', label: 'Amount', type: 'money' }, { k: 'dueDate', label: 'Due', type: 'date' }, { k: 'categoryId', label: 'Category', type: 'select', options: [['', 'None'], ...options(db, ['expense'])] }, { k: 'yearly', label: 'Every year', type: 'check' }]} />
         <Setting title="Budget settings" id="budgetSettings" fields={[{ k: 'floor', label: 'Keep at least this much in checking', type: 'money' }, { k: 'otherReserved', label: 'Other money set aside', type: 'money' }, { k: 'ceiling', label: 'Optional monthly spending ceiling', type: 'money', optional: true }, { k: 'startMonth', label: 'Count carryover from', type: 'month', optional: true }]} />
-        <Records title="Baseline take-home (your own figure)" collection="baselines" rows={list(db, 'baselines')} fresh={() => ({ fromMonth: today.slice(0, 7) })} prepare={(v) => ({ ...v, id: v.fromMonth })}
+        <Records title="Baseline take-home (your own figure)" collection="baselines" rows={list(db, 'baselines')} fresh={() => ({ fromMonth: today.slice(0, 7), per: 'biweekly' })}
+          preview={(text) => <MonthlyPreview text={text} />}
+          prepare={(v) => { if (!(v.payAmount > 0)) throw new Error('Enter the take-home amount.'); return { ...v, id: v.fromMonth, amount: monthlyFrom(v.payAmount, v.per) } }}
           empty="Worked out from paychecks of jobs not marked supplemental." columns={[{ head: 'From', cell: (r) => r.fromMonth }, { head: 'Monthly', num: true, cell: (r) => money(r.amount) }]}
-          fields={[{ k: 'fromMonth', label: 'From month', type: 'month' }, { k: 'amount', label: 'Monthly amount', type: 'money' }]} />
+          fields={(r) => { Object.assign(r, { per: r.per ?? 'monthly', payAmount: r.payAmount ?? r.amount }); return [{ k: 'fromMonth', label: 'From month', type: 'month' }, { k: 'per', label: 'Take-home is', type: 'select', options: [['weekly', 'Weekly'], ['biweekly', 'Every two weeks'], ['semimonthly', 'Twice a month'], ['monthly', 'Monthly'], ['year', 'A year']] }, { k: 'payAmount', label: 'Take-home amount', type: 'money', optional: true }] }} />
       </div>
       <Card title="Paycheck by paycheck">
         <Table rows={b.paychecks} keyOf={(p: any) => p.date} empty="Enter jobs and a paycheck to plan by pay date."

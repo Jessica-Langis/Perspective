@@ -132,7 +132,7 @@ dialog::backdrop { background: rgb(10 16 10 / .55); }
 .form { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); align-items: end; margin-bottom: .75rem; }
 .form label { display: flex; flex-direction: column; gap: .15rem; font-size: .84rem; color: var(--soft); }
 .form input, .form select, .form textarea { color: var(--ink); font-size: 1rem; }
-.form > .row, .form > .error, .form label:has(textarea) { grid-column: 1 / -1; }
+.form > .row, .form > .wide-row, .form > .error, .form label:has(textarea) { grid-column: 1 / -1; }
 .slicers summary { cursor: pointer; margin-bottom: .5rem; }
 .slicer-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 fieldset { border: 1px solid var(--line); border-radius: 10px; min-width: 0; } fieldset div { max-height: 160px; overflow: auto; } fieldset label.check { min-height: 30px; font-size: .86rem; }

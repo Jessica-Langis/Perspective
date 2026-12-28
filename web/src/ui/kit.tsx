@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { money } from '../data/format.ts'
 
 export const Card = ({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) => (
@@ -92,25 +92,33 @@ export function LineChart({ series, labels, height = 180 }: { series: { name: st
 }
 
 export type Field = {
-  k: string; label: string; type?: 'text' | 'money' | 'percent' | 'int' | 'date' | 'month' | 'select' | 'check'
+  k: string; label: string; type?: 'text' | 'money' | 'percent' | 'number' | 'int' | 'date' | 'month' | 'select' | 'check'
   options?: [string, string][]; hint?: string; optional?: boolean; show?: (v: any) => boolean
 }
 
 const toText = (f: Field, v: any) => (v === null || v === undefined ? '' : f.type === 'money' || f.type === 'percent' ? String(v / 100) : String(v))
 
+/** A number being typed, scaled; null until it reads as one. */
+export function typed(s: string | undefined, scale = 1) {
+  const clean = String(s ?? '').replace(/[$,%\s]/g, '')
+  const n = Number(clean)
+  return clean && Number.isFinite(n) ? Math.round(n * scale * 100) / 100 : null
+}
+
 function fromText(f: Field, s: string) {
-  if (s.trim() === '') return f.type === 'money' || f.type === 'percent' || f.type === 'int' ? (f.optional ? null : 0) : ''
+  if (s.trim() === '') return f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int' ? (f.optional ? null : 0) : ''
   if (f.type === 'money' || f.type === 'percent') {
     const n = Number(s.replace(/[$,%\s]/g, ''))
     if (!Number.isFinite(n)) throw new Error(`${f.label}: enter a number`)
     return Math.round(n * 100)
   }
+  if (f.type === 'number') { const n = Number(s); if (!Number.isFinite(n)) throw new Error(`${f.label}: enter a number`); return n }
   if (f.type === 'int') { const n = Number(s); if (!Number.isInteger(n)) throw new Error(`${f.label}: enter a whole number`); return n }
   return s.trim()
 }
 
 /** A form from field descriptions. Money is typed in dollars and kept in cents. */
-export function Form({ fields, value, onSave, onDelete, submit = 'Save', children }: { fields: Field[]; value: any; onSave: (v: any) => void | Promise<void>; onDelete?: () => void | Promise<void>; submit?: string; children?: ReactNode }) {
+export function Form({ fields, value, onSave, onDelete, submit = 'Save', preview, previewBefore, children }: { fields: Field[]; value: any; onSave: (v: any) => void | Promise<void>; onDelete?: () => void | Promise<void>; submit?: string; preview?: (text: any) => ReactNode; previewBefore?: string; children?: ReactNode }) {
   const [text, setText] = useState<Record<string, any>>(() => Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? !!value?.[f.k] : toText(f, value?.[f.k]) || (f.type === 'select' ? f.options?.[0]?.[0] ?? '' : '')])))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -121,15 +129,19 @@ export function Form({ fields, value, onSave, onDelete, submit = 'Save', childre
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f, text[f.k])])) }); form.removeAttribute('data-dirty') }) }}>
       {fields.filter((f) => !f.show || f.show(text)).map((f) => (
-        <label key={f.k} className={f.type === 'check' ? 'check' : ''}>
+        <Fragment key={f.k}>
+        {preview && f.k === previewBefore && <div className="wide-row">{preview(text)}</div>}
+        <label className={f.type === 'check' ? 'check' : ''}>
           <span>{f.label}</span>
           {f.type === 'select' ? <select value={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.value })}>{f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             : f.type === 'check' ? <input type="checkbox" checked={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.checked })} />
-              : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={f.type === 'money' || f.type === 'percent' || f.type === 'int' ? 'decimal' : undefined}
-                value={text[f.k]} required={!f.optional && f.type !== 'money' && f.type !== 'percent' && f.type !== 'int'} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
+              : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int' ? 'decimal' : undefined}
+                value={text[f.k]} required={!f.optional && f.type !== 'money' && f.type !== 'percent' && f.type !== 'number' && f.type !== 'int'} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
           {f.hint && <small>{f.hint}</small>}
-        </label>))}
+        </label>
+        </Fragment>))}
       {children}
+      {preview && !previewBefore && <div className="wide-row">{preview(text)}</div>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
         <button type="submit" disabled={busy}>{submit}</button>
