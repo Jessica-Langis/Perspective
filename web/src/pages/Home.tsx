@@ -8,12 +8,13 @@ import { Card, Empty, Bars, Fold, Tabs } from '../ui/kit.tsx'
 import { money, pct, addDays, dayGap, monthName, dateText, friendlyDates } from '../data/format.ts'
 import { need } from '../logic/needs.ts'
 import { briefing, buildInsights, safeId, visible, type Drill, type Insight } from '../logic/insights.ts'
-import { breakdown, className, ledger, period, type Ledger, type SpendClass } from '../logic/spending.ts'
+import { breakdown, choosePeriod, className, CHOICES, ledger, type Choice, type Ledger, type Period, type Range, type SpendClass } from '../logic/spending.ts'
 import { health, picture, snapshot, HEALTH_LABEL, STATE_LABEL, type Figure } from '../logic/health.ts'
 import { intentions, progress, sinceMonth, stopOps, trackOps, type IntentionKind } from '../logic/intentions.ts'
 import { IncomeSpending } from '../ui/charts.tsx'
 import { Investigate, drillRoute } from '../ui/investigate.tsx'
 
+const LOOK: Partial<Record<Drill['kind'], string>> = { category: 'See what drove it', merchant: 'See the payments', cls: 'See these costs', income: 'See the income' }
 const LEVEL = { act: 'Act', watch: 'Watch', idea: 'Opportunity', data: 'Missing information', good: 'Progress' }
 
 /** Where an insight is looked into: its own drawer, or the screen that fixes it. */
@@ -21,8 +22,9 @@ export function useLook() {
   const { go } = useApp()
   return (i: Insight) => {
     const n = need(i)
-    if (i.drill) return { button: 'Look', act: () => go(drillRoute(i.drill!)) }
-    if (n.to.startsWith('money?ids=')) return { button: n.button, act: () => go(drillRoute({ kind: 'txns', key: i.txnIds!.slice(0, 40).join(','), month: '' })) }
+    // The investigation is opened by the finding's own name, so it keeps its dates and filter.
+    if (i.drill) return { button: LOOK[i.drill.kind] ?? 'See entries', act: () => go(drillRoute({ ...i.drill!, finding: i.id })) }
+    if (n.to.startsWith('money?ids=')) return { button: 'See entries', act: () => go(drillRoute({ kind: 'txns', key: '', month: '', finding: i.id })) }
     return { button: n.button, act: () => go(n.to) }
   }
 }
@@ -46,6 +48,8 @@ export function InsightList({ items, limit = 6, empty = 'Nothing needs attention
             <div className="body">
               <p className="title"><span className="tag">{i.level === 'idea' && i.category !== 'opportunity' ? 'Note' : LEVEL[i.level]}</span>{friendlyDates(title, today)}{i.impact && i.basis && !title.includes('$') ? <span className="impact"> {money(i.impact)} {i.basis}</span> : null}</p>
               <p className="why">{friendlyDates(i.why, today)}</p>
+              <div className="acts">
+              <button className="quiet fix" onClick={to.act}>{to.button}</button>
               <details>
                 <summary>{i.confidence === 'low' ? 'Low confidence · details' : 'Details'}</summary>
                 {title === i.title ? null : <p>{friendlyDates(i.title, today)}</p>}
@@ -54,8 +58,8 @@ export function InsightList({ items, limit = 6, empty = 'Nothing needs attention
                 {!!i.evidence.length && <dl>{i.evidence.map(([k, v]) => <div key={k}><dt>{friendlyDates(k, today)}</dt><dd>{friendlyDates(String(v), today)}</dd></div>)}</dl>}
                 {canEdit && <div className="row"><button className="quiet" onClick={() => aside(i, 14)}>Snooze 2 weeks</button>{i.level !== 'act' && <button className="quiet" onClick={() => aside(i, null)}>Dismiss</button>}</div>}
               </details>
+              </div>
             </div>
-            <button className="quiet fix" onClick={to.act}>{to.button}</button>
           </li>)
       })}</ul>
       {items.length > limit && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button>}
@@ -63,47 +67,65 @@ export function InsightList({ items, limit = 6, empty = 'Nothing needs attention
   )
 }
 
-function Snapshot({ figures, month, onLook }: { figures: Figure[]; month: string; onLook: (id: string) => void }) {
-  const { a, today } = useApp()
+function Snapshot({ figures, onLook }: { figures: Figure[]; onLook: (id: string) => void }) {
+  const { a } = useApp()
   return (
     <section className="snapshot" aria-label="Financial snapshot">{figures.map((f) => {
       const delta = f.value !== null && f.compare !== null ? f.value - f.compare : null
       const worse = delta !== null && (f.id === 'spending' ? delta > 0 : delta < 0)
       return (
-        <button key={f.id} className="figure" onClick={() => onLook(f.id)} data-figure={f.id}>
-          <span className="label">{f.label}</span>
+        <button key={f.id} className="figure" onClick={() => onLook(f.id)} data-figure={f.id} title={f.why || undefined}>
+          <span className="label">{f.id === 'income' ? 'Income' : f.label}{f.state !== 'recorded' && <span className="trust"> · {STATE_LABEL[f.state]}</span>}</span>
           <strong className={f.id === 'retained' && (f.value ?? 0) < 0 ? 'bad' : ''}>{f.value === null ? 'Unknown' : money(f.value)}</strong>
-          {f.id === 'cash' ? <span className="note">{a.cash.everydayKnown && f.value !== null ? `${money(a.cash.safe.amount)} free after bills until ${a.cash.safe.until ? dateText(a.cash.safe.until, today) : 'next pay'}` : 'In checking and cash today'}</span>
-            : <span className="note">{delta === null || Math.abs(delta) < 100 ? (delta === null ? monthName(month) : 'About as usual') : <><b className={worse ? 'warn' : 'good'}>{delta > 0 ? '▲' : '▼'} {money(Math.abs(delta))}</b> against {f.against}</>}</span>}
-          {(f.state !== 'recorded' || f.why) && <span className="trust">{f.state === 'recorded' ? '' : `${STATE_LABEL[f.state]}. `}{f.why}</span>}
+          {f.id === 'cash' ? <span className="note">{a.cash.everydayKnown && f.value !== null ? `${money(a.cash.safe.amount)} free after bills` : 'Today'}</span>
+            : <span className="note">{delta === null ? (f.value === null ? '' : 'No comparison') : Math.abs(delta) < 100 ? 'About as usual' : <><b className={worse ? 'warn' : 'good'}>{delta > 0 ? '▲' : '▼'} {money(Math.abs(delta))}</b> vs usual</>}</span>}
         </button>)
     })}</section>
   )
 }
 
-type By = 'Category' | 'Merchant' | 'Type'
-let shownBy: By = 'Category'
-let shownNow = false
+/** One place for what the figures are compared with and what limits them. */
+function Basis({ p, figures }: { p: Period; figures: Figure[] }) {
+  const { a, today } = useApp()
+  const notes = [...new Set(figures.filter((f) => f.id !== 'cash').flatMap((f) => (f.why && f.why !== p.why ? [f.why] : [])))]
+  const cash = figures.find((f) => f.id === 'cash')!
+  return (
+    <p className="basis">
+      <span>{p.label}{p.earlier.ranges.length ? `, compared with ${p.againstLabel.replace('a usual month, ', 'the average of ')}` : ''}.</span>
+      {p.why && <span className="warn">{p.why}</span>}
+      {notes.map((x) => <span key={x}>{x}</span>)}
+      <span>Cash is today’s{a.cash.everydayKnown && a.cash.safe.until ? `, free until ${dateText(a.cash.safe.until, today)}` : ''}.{cash.why ? ` ${cash.why}` : ''}</span>
+      {!p.why && !p.verified && !p.partial && <span>Not checked against statements.</span>}
+    </p>
+  )
+}
 
-function Where({ l, month, onLook }: { l: Ledger; month: string; onLook: (d: Drill) => void }) {
+const BY = [['category', 'Category'], ['merchant', 'Merchant'], ['cls', 'Spending type'], ['member', 'Household member'], ['project', 'Project'], ['recurring', 'Recurring or not']] as const
+type By = (typeof BY)[number][0]
+let shownBy: By = 'category'
+let shownChoice: Choice | null = null
+let shownCustom: Partial<Range> = {}
+
+function Where({ l, p, lead, onLook }: { l: Ledger; p: Period; lead: string; onLook: (d: Drill) => void }) {
   const [by, setBy] = useState<By>(shownBy)
   const [all, setAll] = useState(false)
-  const p = period(l, month)
-  const dim = by === 'Category' ? 'category' : by === 'Merchant' ? 'merchant' : 'cls'
-  const items = breakdown(l, p, dim)
+  const items = breakdown(l, p, by)
+  const t = l.totalsIn(p.now)
   const total = items.reduce((n, i) => n + Math.max(0, i.value), 0)
-  const label = (k: string) => (by === 'Type' ? className(k as SpendClass) : k)
-  const shown = items.slice(0, all || by === 'Type' ? items.length : 8)
+  const label = (k: string) => (by === 'cls' ? className(k as SpendClass) : k === 'Other' && by === 'recurring' ? 'Not recurring' : k)
+  const shown = items.slice(0, all || by === 'cls' ? items.length : 6)
+  const rest = items.slice(shown.length)
   return (
-    <Card title="Where our money goes" aside={<span className="muted">{p.label}</span>}>
-      <Tabs tabs={['Category', 'Merchant', 'Type']} value={by} onChange={(t) => { shownBy = t as By; setBy(t as By) }} />
+    <Card title="Where our money goes" className="where" aside={<select aria-label="Group spending by" value={by} onChange={(e) => { shownBy = e.target.value as By; setBy(shownBy); setAll(false) }}>{BY.map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select>}>
+      {lead && <p className="lead">{lead}</p>}
       {!items.length ? <Empty>No spending is recorded for this period.</Empty> : <>
         <ul className="bars spend">{shown.map((i) => (
-          <li key={i.key}><button onClick={() => onLook({ kind: dim, key: i.key, month })}>
+          <li key={i.key}><button onClick={() => onLook({ kind: by, key: i.key, month: '' })}>
             <span className="name">{label(i.key)}</span><span className="value">{money(i.value)} <small>{total ? `${Math.round((Math.max(0, i.value) / total) * 100)}%` : ''}</small></span>
-            <span className="track"><span className="fill" style={{ width: `${total ? (Math.max(0, i.value) / Math.max(1, items[0].value)) * 100 : 0}%` }} /></span>
+            <span className="track"><span className="fill" style={{ width: `${(Math.max(0, i.value) / Math.max(1, items[0].value)) * 100}%` }} /></span>
           </button></li>))}</ul>
-        {items.length > shown.length && <button className="quiet" onClick={() => setAll(true)}>Show all {items.length}</button>}
+        {!!rest.length && <button className="quiet" onClick={() => setAll(true)}>Show all {items.length} · {money(rest.reduce((n, i) => n + i.value, 0))} more</button>}
+        {!!t.reimbursed && <dl className="reconcile"><div><dt>All of the above</dt><dd>{money(t.gross)}</dd></div><div><dt>Less reimbursements (not assigned)</dt><dd>−{money(t.reimbursed)}</dd></div><div><dt><b>Spending</b></dt><dd><b>{money(t.spending)}</b></dd></div></dl>}
       </>}
     </Card>
   )
@@ -145,9 +167,10 @@ function Progress({ l }: { l: Ledger }) {
   const totals = a.wealth.totals, last = a.wealth.history.at(-2)
   const stale = a.wealth.lines.filter((x: any) => x.stale)
   return (
-    <Card title="Progress and outlook" className="progress" aside={<><button className="quiet" onClick={() => go('plan')}>Plan</button><button className="quiet" onClick={() => go('wealth')}>Wealth</button></>}>
+    <Card title="Progress" className="progress" aside={<><button className="quiet" onClick={() => go('plan')}>Plan</button><button className="quiet" onClick={() => go('wealth')}>Wealth</button></>}>
+      <Intentions l={l} />
+      <Fold title="Goals, debt and outlook (from today)">
       <div className="columns">
-        <Intentions l={l} />
         <div>
           <h3>Goals and debt</h3>
           {a.plan.backing.filter((b: any) => b.deficit > 0).map((b: any) => <p key={b.account} className="error">{b.account} holds {money(b.balance)} but {money(b.claimed)} is promised from it.</p>)}
@@ -169,6 +192,7 @@ function Progress({ l }: { l: Ledger }) {
           <BalancesButton className="quiet" />
         </div>
       </div>
+      </Fold>
       <Fold title={soon.length ? `Next 14 days · ${soon.length} payment${soon.length === 1 ? '' : 's'}, ${money(-soon.reduce((n: number, e: any) => n + e.amount, 0))}` : 'Next 14 days · nothing due'}>
         {soon.length ? <ul className="lines">{soon.slice(0, 8).map((e: any) => <li key={e.label + e.date}><span>{e.label}{e.overdue && <em className="bad"> overdue</em>}</span><span className="muted">{dateText(e.date)}</span><b>{money(-e.amount)}</b></li>)}</ul> : <Empty>Nothing scheduled. Add bills under Money, Income and bills.</Empty>}
       </Fold>
@@ -198,52 +222,60 @@ export default function Home({ params }: { params: URLSearchParams }) {
   const { db, a, today, go } = useApp()
   const l = useMemo(() => ledger(db, a, today), [db, a, today])
   const due = reviewDue(db, today)
-  const insights = useMemo(() => visible(db, buildInsights(db, a, today, l), today), [db, a, today, l])
+  const [chosen, setChoice] = useState<Choice | null>(shownChoice)
+  const [custom, setCustom] = useState<Partial<Range>>(shownCustom)
+  // Last calendar month unless nothing at all is recorded for it.
+  const choice = chosen ?? (choosePeriod(l, 'last').current.ranges.some((r) => l.rows.some((x) => x.date >= r.from && x.date <= r.to)) ? 'last' : 'now')
+  const p = useMemo(() => choosePeriod(l, choice, custom), [l, choice, custom])
+  const all = useMemo(() => buildInsights(db, a, today, l, p), [db, a, today, l, p])
+  const insights = useMemo(() => visible(db, all, today), [db, all, today])
   const brief = useMemo(() => briefing(db, a, today), [db, a, today])
-  const [now, setNow] = useState(shownNow)
-  const month = now || !l.lastComplete ? l.current : l.lastComplete
-  const p = period(l, month)
   const figures = snapshot(db, a, l, p)
-  const lines = picture(db, l)
+  const words = picture(db, a, l, p)
   const states = health(db, a, l)
 
-  // Each finding is shown once: what needs action first, then changes, then possibilities.
-  const needs = insights.filter((i) => i.level === 'act' || i.blocking || i.category === 'risk').slice(0, 3)
-  const rest = insights.filter((i) => !needs.includes(i))
+  // Each finding is shown once. Only a threat to paying the bills goes above spending.
+  const critical = insights.filter((i) => i.level === 'act' && i.domain === 'stability').slice(0, 2)
+  const needs = insights.filter((i) => !critical.includes(i) && (i.level === 'act' || i.blocking || i.category === 'risk')).slice(0, 3)
+  const rest = insights.filter((i) => !needs.includes(i) && !critical.includes(i))
   const changing = rest.filter((i) => i.category === 'diagnostic' || i.category === 'progress' || i.category === 'predictive')
   const chances = rest.filter((i) => i.category === 'opportunity')
 
   const drill = params.get('drill') ? { kind: params.get('drill') as Drill['kind'], key: params.get('key') ?? '', month: params.get('month') ?? '' } : null
+  const finding = drill && all.find((i) => i.id === params.get('finding'))
+  const ids = finding && !finding.scope && finding.txnIds ? new Set(finding.txnIds) : null
+  const scope = finding?.scope ?? (ids ? { current: { ranges: [{ from: '0000-01-01', to: today }], factor: 1 }, earlier: { ranges: [], factor: 1 }, label: '', againstLabel: '', note: '', match: (r: { txnId: string }) => ids.has(r.txnId) } : undefined)
   const onLook = (d: Drill) => go(drillRoute(d))
-  const figure = (id: string) => {
-    if (id === 'cash') return go('money?tab=Income and bills')
-    onLook(id === 'spending' ? { kind: 'month', key: '', month } : { kind: 'income', key: 'all', month })
+  const figure = (id: string) => (id === 'cash' ? go('money?tab=Income and bills') : onLook({ kind: id === 'spending' ? 'month' : id === 'retained' ? 'retained' : 'income', key: 'all', month: '' }))
+  const pick = (next: Choice) => {
+    if (next === 'custom' && !custom.from) setCustom((shownCustom = { from: p.now.from, to: p.now.to > today ? today : p.now.to }))
+    shownChoice = next; setChoice(next)
   }
+  const dates = (patch: Partial<Range>) => setCustom((shownCustom = { ...custom, ...patch }))
   const trend = l.months.slice(-12)
   return (
-    <>
+    <div className="home">
       <Checklist when="starting" />
       <div className="home-bar">
-        <div className="segment" role="group" aria-label="Period">
-          <button aria-pressed={!now && !!l.lastComplete} disabled={!l.lastComplete} onClick={() => { shownNow = false; setNow(false) }}>{l.lastComplete ? monthName(l.lastComplete) : 'No full month yet'}</button>
-          <button aria-pressed={now || !l.lastComplete} onClick={() => { shownNow = true; setNow(true) }}>This month so far</button>
-        </div>
+        <label className="period"><span className="sr">Period</span>
+          <select value={choice} onChange={(e) => pick(e.target.value as Choice)}>{CHOICES.map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select></label>
+        {choice === 'custom' && <span className="row dates"><input type="date" aria-label="From" max={today} value={custom.from ?? ''} onChange={(e) => dates({ from: e.target.value })} /><input type="date" aria-label="To" max={today} value={custom.to ?? ''} onChange={(e) => dates({ to: e.target.value })} /></span>}
         <button className={due ? '' : 'quiet'} onClick={() => go(`review?kind=${due ?? 'weekly'}`)}>{due ? `${due === 'monthly' ? 'Monthly' : 'Weekly'} review due` : 'Review'}</button>
       </div>
-      <Snapshot figures={figures} month={month} onLook={figure} />
-      <Card title="Household financial picture" className="picture">{lines.map((x) => <p key={x}>{x}</p>)}</Card>
-      {!!needs.length && <Card title="Needs you"><InsightList items={needs} limit={3} /></Card>}
-      <SinceAway l={l} onLook={onLook} />
-      <div className="pair">
-        <Where l={l} month={month} onLook={onLook} />
-        <Card title="Income and spending" aside={<span className="muted">Recorded deposits and purchases</span>}>
+      <Snapshot figures={figures} onLook={figure} />
+      <Basis p={p} figures={figures} />
+      {!!critical.length && <Card className="critical"><InsightList items={critical} limit={2} /></Card>}
+      <div className="home-grid">
+        <div className="a-where"><Where l={l} p={p} lead={words.spending} onLook={onLook} /></div>
+        <Card title="Income and spending" className="a-trend" aside={<span className="muted">Last {trend.length} months</span>}>
           {trend.length ? <IncomeSpending l={l} months={trend} onPick={(m) => onLook({ kind: 'month', key: '', month: m })} /> : <Empty>Import transactions to see the trend.</Empty>}
         </Card>
-      </div>
-      <Card title="What's changing"><InsightList items={changing} limit={4} empty={l.complete.length < 2 ? 'Two complete months are needed to say what is changing.' : 'No change stands out from your usual months.'} /></Card>
-      <div className="pair">
-        <Card title="Opportunities"><InsightList items={chances} limit={3} empty="None found in the records. Nothing has to change." /></Card>
-        <Card title="Financial health">
+        <Card title="What's changing" className="a-changing" aside={<span className="muted">{p.label}</span>}>
+          <InsightList items={changing} limit={3} empty={!p.earlier.ranges.length ? 'There is no comparable earlier period for these dates.' : 'No change stands out from your usual.'} />
+        </Card>
+        <Card title="Needs attention" className="a-needs"><InsightList items={needs} limit={3} /></Card>
+        <Card title="Financial health" className="a-health" aside={<span className="muted">As of today</span>}>
+          {words.coverage && <p className="lead">{words.coverage}</p>}
           <ul className="health">{states.map((h) => <li key={h.id}>
             <button onClick={() => go(h.to)}>
               <span className="dim">{h.title}</span>
@@ -253,12 +285,14 @@ export default function Home({ params }: { params: URLSearchParams }) {
             </button>
           </li>)}</ul>
         </Card>
+        <Card title="Ways to spend with intention" className="a-chances"><InsightList items={chances} limit={3} empty="None found in the records. Nothing has to change." /></Card>
+        <div className="a-progress"><Progress l={l} /></div>
       </div>
-      <Progress l={l} />
+      <SinceAway l={l} onLook={onLook} />
       {!!rest.length && <Fold title={`All findings · ${insights.length}`}><Card><InsightList items={insights} limit={12} /></Card></Fold>}
       {!!l.lastComplete && <Fold title={brief.title}><Card title="Briefing"><div className="prose">{brief.lines.map((x) => <p key={x}>{friendlyDates(x, today)}</p>)}</div></Card></Fold>}
       <Checklist when="done" />
-      {drill && <Investigate key={params.toString()} l={l} drill={drill} onClose={() => (history.state?.inApp ? history.back() : go('home'))} />}
-    </>
+      {drill && <Investigate key={params.toString()} l={l} drill={drill} period={p} scope={scope} title={finding ? friendlyDates(finding.title, today) : undefined} onClose={() => (history.state?.inApp ? history.back() : go('home'))} />}
+    </div>
   )
 }

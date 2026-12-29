@@ -5,7 +5,7 @@ import { list, type DB } from '../data/model.ts'
 import { differences } from './balances.ts'
 import { hasCash, hasWealth, settled } from './home.ts'
 import {
-  cashAge, changes, coverageByPrimary, monthsText, notable, period, unclassifiedShare,
+  cashAge, changes, coverageByPrimary, inRanges, monthsText, notable, obligations, sideTotals, unclassifiedShare,
   type Ledger, type Period,
 } from './spending.ts'
 
@@ -14,19 +14,21 @@ export const STATE_LABEL: Record<State, string> = { recorded: 'Recorded', estima
 export type Figure = { id: string; label: string; value: number | null; state: State; why: string; compare: number | null; against: string }
 
 export function snapshot(db: DB, a: any, l: Ledger, p: Period): Figure[] {
-  const t = l.totals(p.month, p.through)
-  const prior = p.against.map((m) => l.totals(m, p.through))
-  const usual = (k: 'income' | 'spending') => (prior.length ? Math.round(prior.reduce((n, x) => n + x[k], 0) / prior.length) : null)
-  const recorded = l.rows.some((r) => r.month === p.month && Number(r.date.slice(8)) <= p.through)
-  const incomeSeen = l.rows.some((r) => r.flow === 'Income' && r.month === p.month && Number(r.date.slice(8)) <= p.through)
-  const share = unclassifiedShare(l, p.month)
-  const partial = l.state(p.month).state === 'partial'
+  const t = l.totalsIn(p.now)
+  const prior = p.earlier.ranges.length ? sideTotals(l, p.earlier) : null
+  const recorded = l.rows.some((r) => inRanges(r.date, [p.now]))
+  const incomeSeen = l.rows.some((r) => r.flow === 'Income' && inRanges(r.date, [p.now]))
+  const share = unclassifiedShare(l, p.now)
+  const single = p.choice === 'now' || p.choice === 'last'
+  const partial = single ? l.state(p.month).state === 'partial' : !!p.why
   const base: State = !recorded ? 'unavailable' : partial ? 'incomplete' : 'recorded'
-  const why = !recorded ? 'Nothing is recorded for this period.' : partial ? l.state(p.month).why : p.partial ? 'The month is not over.' : ''
-  const income: Figure = { id: 'income', label: 'Household income', value: incomeSeen ? t.income : null, state: incomeSeen ? base : 'unavailable', why: incomeSeen ? why : recorded ? 'No deposits are recorded for this period.' : why, compare: incomeSeen ? usual('income') : null, against: p.againstLabel }
-  const spending: Figure = { id: 'spending', label: 'Spending', value: recorded ? t.spending : null, state: base, why: [why, share > 0.1 ? `${pct(Math.round(share * 100) * 100)} has no category.` : '', t.reimbursed ? `${money(t.reimbursed)} of reimbursements taken off.` : ''].filter(Boolean).join(' '), compare: recorded ? usual('spending') : null, against: p.againstLabel }
+  const why = !recorded ? 'Nothing is recorded for this period.' : partial ? p.why : p.choice === 'now' ? 'The month is not over.' : ''
+  const income: Figure = { id: 'income', label: 'Household income', value: incomeSeen ? t.income : null, state: incomeSeen ? base : 'unavailable',
+    why: incomeSeen ? [why, t.unconfirmed ? `${money(t.unconfirmed)} not yet identified as regular or extra.` : ''].filter(Boolean).join(' ') : recorded ? 'No deposits are recorded for this period.' : why,
+    compare: incomeSeen && prior ? prior.income : null, against: p.againstLabel }
+  const spending: Figure = { id: 'spending', label: 'Spending', value: recorded ? t.spending : null, state: base, why: [why, share > 0.1 ? `${pct(Math.round(share * 100) * 100)} has no category.` : ''].filter(Boolean).join(' '), compare: recorded && prior ? prior.spending : null, against: p.againstLabel }
   const both = incomeSeen && recorded
-  const retained: Figure = { id: 'retained', label: 'Retained income', value: both ? t.income - t.spending : null, state: both ? base : 'unavailable', why: both ? why : 'Needs income and spending for the same period.', compare: both && prior.length ? usual('income')! - usual('spending')! : null, against: p.againstLabel }
+  const retained: Figure = { id: 'retained', label: 'Retained income', value: both ? t.income - t.spending : null, state: both ? base : 'unavailable', why: both ? why : 'Needs income and spending for the same period.', compare: both && prior ? prior.income - prior.spending : null, against: p.againstLabel }
   const age = cashAge(db, l.today)
   const off = differences(db).some((d) => ['checking', 'cash'].includes(db.accounts.get(d.id)?.subtype))
   const cashState: State = !hasCash(db) ? 'unavailable' : off ? 'incomplete' : age !== null && age > 14 ? 'stale' : settled(db, l.today) ? 'recorded' : 'estimated'
@@ -38,34 +40,31 @@ export function snapshot(db: DB, a: any, l: Ledger, p: Period): Figure[] {
   return [income, spending, retained, cash]
 }
 
-/** A few plain sentences from the figures. Each is said only when its records support it. */
-export function picture(db: DB, l: Ledger): string[] {
-  const out: string[] = []
-  const month = l.lastComplete
-  if (!month) {
-    return l.rows.length ? ['There is not yet a complete month of records, so nothing is compared. What is recorded so far is shown below.'] : ['Nothing is recorded yet. Import a bank statement to see where the money goes.']
-  }
-  const p = period(l, month)
-  const t = l.totals(month)
-  if (p.against.length) {
-    const usual = Math.round(p.against.reduce((n, m) => n + l.totals(m).spending, 0) / p.against.length)
-    if (usual > 0) {
+export type Picture = { spending: string; coverage: string }
+
+/** A sentence about spending and one about what income covers, each only when its records support it. */
+export function picture(db: DB, a: any, l: Ledger, p: Period): Picture {
+  const out: Picture = { spending: '', coverage: '' }
+  if (!l.rows.length) return { spending: 'Nothing is recorded yet. Import a bank statement to see where the money goes.', coverage: '' }
+  const t = l.totalsIn(p.now)
+  if (p.earlier.ranges.length) {
+    const usual = sideTotals(l, p.earlier).spending
+    if (usual > 0 && t.gross > 0) {
       const delta = t.spending - usual, bp = Math.round((delta * 100) / usual) * 100
       const top = changes(l, p).filter(notable).find((c) => (delta >= 0 ? c.delta > 0 : c.delta < 0))
       const unusual = t.spending - t.ordinary
-      out.push(Math.abs(bp) < 300 ? `Spending in ${monthName(month)} was close to usual (${money(t.spending)}).`
-        : `Spending in ${monthName(month)} was ${pct(Math.abs(bp))} ${delta > 0 ? 'higher' : 'lower'} than ${p.againstLabel.replace('a usual month, ', 'usual for ')}${top ? `, mostly ${top.key}` : ''}${delta > 0 && unusual >= delta / 2 ? ' and planned or one-off costs' : ''}.`)
+      out.spending = Math.abs(bp) < 300 ? `Close to ${p.againstLabel}.`
+        : `${pct(Math.abs(bp))} ${delta > 0 ? 'higher' : 'lower'} than ${p.againstLabel.replace('a usual month, ', 'usual for ')}${top ? `, mostly ${top.key}` : ''}${delta > 0 && unusual >= delta / 2 ? ' and planned or one-off costs' : ''}.`
     }
-  } else out.push(`Spending in ${monthName(month)} was ${money(t.spending)}. A second complete month is needed to compare.`)
-  const cover = coverageByPrimary(l)
-  if (cover) out.push(cover.gap
-    ? `Regular income covers ${pct(Math.floor(cover.bp / 100) * 100)} of ordinary spending${cover.supplemental ? '; extra income makes up the rest' : ' and nothing else is recorded to make up the rest'}.`
-    : `Regular income covers ordinary spending${cover.supplemental ? `, so extra income of ${money(cover.supplemental)} a month is free for goals` : ''}.`)
-  else if (t.income === 0) out.push('No income is recorded for that month, so how much is kept cannot be said.')
-  if (t.income > 0) {
-    const kept = t.income - t.spending, put = t.saved + t.principal
-    out.push(kept >= 0 ? `${money(kept)} of income was not spent${put > 0 ? `; ${money(put)} went to savings or loan principal` : ''}.` : `Spending was ${money(-kept)} more than income.`)
-  }
+  } else if (t.gross > 0) out.spending = l.complete.length < 2 ? 'A second complete month is needed to compare.' : 'No comparable earlier period.'
+  const cover = coverageByPrimary(l, p.month === l.current ? l.current : undefined)
+  if (cover) {
+    const need = obligations(a)
+    const rest = need.full !== null && need.full < 0 ? ` With planned costs and tax funding it is ${money(-need.full)} a month short.`
+      : need.taxShort ? ` The tax reserve is still ${money(need.taxShort)} short.` : need.goals !== null && need.goals < 0 ? ` Goals need ${money(-need.goals)} a month more than it leaves.` : ''
+    out.coverage = (cover.gap ? `Regular income covers ${pct(Math.floor(cover.bp / 100) * 100)} of ordinary spending${cover.supplemental ? '; extra income makes up the rest' : ' and nothing else is recorded to make up the rest'}.`
+      : 'Regular income covers ordinary spending.') + rest
+  } else if (t.income === 0 && t.gross > 0) out.coverage = 'No income is recorded, so how much is kept cannot be said.'
   return out
 }
 
@@ -85,12 +84,18 @@ export function health(db: DB, a: any, l: Ledger): Health[] {
   if (liquid?.status === 'act') stability.status = 'risk'
 
   const cover = coverageByPrimary(l)
+  const need = obligations(a)
+  const short = a.taxReserve.totalGap as number
+  // Ordinary spending covered is not independence while other obligations are not.
+  const beyond = need.full !== null && need.full < 0 ? `ordinary spending only; ${money(-need.full)} a month short with planned costs and tax`
+    : short > 0 ? 'ordinary spending only; tax reserve short'
+      : need.goals !== null && need.goals < 0 ? 'obligations, but not the goals' : ''
   const independence: Health = cover
-    ? { id: 'independence', title: 'Independence', status: cover.gap ? 'watch' : 'good', value: cover.gap ? `${money(cover.gap)} a month relies on extra income` : 'Regular income covers ordinary spending', confidence: cover.months.length < 3 ? `Only ${cover.months.length} complete month${cover.months.length > 1 ? 's' : ''}` : `Actual deposits, ${monthsText(cover.months)}`, to: 'plan' }
-    : { id: 'independence', title: 'Independence', status: 'unknown', value: 'Unknown', confidence: 'Needs a complete month with regular income', to: 'plan' }
+    ? { id: 'independence', title: 'Independence', status: cover.gap || beyond ? 'watch' : 'good', value: cover.gap ? `${money(cover.gap)} a month relies on extra income` : `Regular income covers ${beyond || 'ordinary spending'}`,
+      confidence: cover.unconfirmed ? 'Some deposits are not identified' : cover.months.length < 3 ? `Only ${cover.months.length} complete month${cover.months.length > 1 ? 's' : ''}` : `Actual deposits, ${monthsText(cover.months)}`, to: 'plan' }
+    : { id: 'independence', title: 'Independence', status: 'unknown', value: 'Unknown', confidence: 'Needs a complete month with identified regular income', to: 'plan' }
 
   const tax = d('tax')
-  const short = a.taxReserve.totalGap as number
   const preparedness: Health = {
     id: 'preparedness', title: 'Preparedness', to: 'plan?tab=Taxes',
     status: short > 0 ? 'act' : !db.taxItems.size && tax?.status === 'ok' && !db.planned.size ? 'unknown' : from(tax),

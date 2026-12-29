@@ -21,7 +21,9 @@
 | D17 | Spending intelligence is TypeScript over the recorded entries; the engine stays the source of forecasts | No new storage or service |
 | D18 | Intentions are one settings entry and reuse category targets | No second budgeting system |
 | D19 | Health is seven separate states with their own confidence, no score | Assignment |
-| D20 | Home opens on the last complete month, with "This month so far" beside it | A partial month misleads |
+| D20 | Home opens on the last calendar month, qualified if incomplete (month to date if it has no records) | Never swap in an older month silently |
+| D21 | Unidentified deposits are never regular pay; one answer covers a payer | Overstating it would mislead |
+| D22 | "+ Add" sits in the header, not floating | It covered figures and controls |
 
 Superseded: the desktop application's SQLite/encrypted-file storage and
 no-network rule apply only to the desktop application.

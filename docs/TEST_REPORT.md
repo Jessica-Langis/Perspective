@@ -1,5 +1,14 @@
 # Test report
 
+## 29 December 2026, refinement (invented data, this container)
+
+| Check | Result |
+|---|---|
+| `cargo test --release` | hfi-calc 106 passed, 1 ignored; hfi-ledger 16; facade 1 |
+| `npm test` | 171 passed (21 files) |
+| `npm run build`, `npm run check:public` | pass |
+| Browser run, seven screen profiles | 425 checks passed (SPENDING_INTELLIGENCE.md lists what was not checked) |
+
 ## 29 December 2026, spending intelligence (invented data, this container)
 
 | Check | Result |

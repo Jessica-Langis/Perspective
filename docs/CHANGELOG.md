@@ -1,6 +1,16 @@
 # Changelog
 
-## 29 December 2026, spending intelligence (not yet published)
+## 29 December 2026, layout, phone and consistency (not yet published)
+
+- Spending comes first on Home; shorter figures; one period selector for Home.
+- Investigations keep a finding's months and filter; retained income is explained.
+- Corrected: breakdowns reconcile to spending with reimbursements; unidentified
+  deposits are no longer counted as regular pay; independence is qualified when
+  other obligations are unfunded; months are marked verified or not.
+- Phone: background no longer scrolls behind a sheet, the sheet's title and close
+  button stay in view, nothing floats over content, back and forward keep your place.
+
+## 29 December 2026, spending intelligence
 
 - Home: summary, plain-language picture, where the money goes, income against
   spending, what is changing, opportunities, health in seven areas, progress.

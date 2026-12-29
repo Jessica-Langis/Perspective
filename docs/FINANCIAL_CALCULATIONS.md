@@ -204,8 +204,18 @@ stored as dated values, as before.
 - **Retained income:** income less consumption spending. It includes money then used
   for principal or savings.
 - **Ordinary spending:** consumption less planned irregular and unexpected.
-- **Primary coverage:** over up to three complete months, primary income against
-  ordinary spending plus loan principal.
+- **Regular (primary) income:** only deposits identified as such: set on the entry,
+  a job's name in the description, or an earlier answer for the same payer. Others
+  are counted in income as not yet identified.
+- **Coverage, three measures:** ordinary (actual regular income against ordinary
+  spending plus loan principal, up to three complete months); every obligation
+  (the engine's planned "left from regular pay", with planned costs and tax funding);
+  goals too (that, less goals' monthly amounts and planned investing). A tax reserve
+  shortfall is stated beside them.
+- **Reimbursements:** not assigned to categories. Breakdowns are gross and show the
+  reimbursements as one separate line down to net spending.
+- **Retained income:** also equals the change across the household's own accounts
+  (checking and cash, savings, retirement, investments, loans, cards), shown when opened.
 - **Type of spending,** first match wins: no category → unclassified; tag
   `unexpected` or `emergency` → unexpected; in a project, tagged `planned`, or
   matching a planned cost (within 25% and 45 days) → planned irregular; a scheduled
@@ -214,9 +224,13 @@ stored as dated values, as before.
   category's necessity.
 - **Complete month:** over; records start by the 7th; no watched checking or card
   account is missing for the month, or stops before the 20th when it usually runs
-  later. This is a guess and can be wrong for quiet accounts.
-- **Comparisons:** a finished month against the average of up to three complete
-  months before it; the current month against the same days of the last complete one.
+  later, and no statement check disagrees within it. This is a guess and can be wrong
+  for quiet accounts. It is **verified** only when every watched account also has a
+  statement closing from the 25th on, or an agreeing balance check after month end.
+- **Comparisons:** a month against the average of up to three complete months before
+  it; the current month against the same days of the last complete one; 3 or 6 months
+  against the complete months in the window before, at their monthly rate; year to
+  date and custom ranges only when records fully cover the earlier dates.
 - **Worth mentioning:** a change of at least $50 and 10% in habitual spending.
 - **Ranking:** by kind of finding, then size (monthly and one-off amounts are not
   converted into each other), area, urgency and persistence, less low confidence.

@@ -58,7 +58,7 @@ change it.
 
 ## Quick add
 
-**+ Add** is on every page: amount, who was paid, Save. Category and account are
+**+ Add** is at the top of most pages: amount, who was paid, Save. Category and account are
 copied from the last time and shown, so change them if the guess is wrong.
 
 ## Getting set up
@@ -68,16 +68,18 @@ done the list becomes one folded line at the bottom. **Hide** puts it away.
 
 ## Home
 
-In order: a summary (income, spending, retained, cash), a plain picture of the month,
-what needs you, **Where our money goes** (by category, merchant or type) beside income
-and spending by month, what is changing, opportunities and financial health, then
-progress and outlook. Switch between the last complete month and **This month so far**.
+Choose the period at the top (month to date, last month, 3 or 6 months, year to date,
+or your own dates). Then: income, spending, retained income and cash; **Where our
+money goes** (group by category, merchant, type, member, project or recurring); what
+is changing; what needs attention; income and spending by month; financial health;
+ways to spend with intention; progress. Cash, health and attention are as of today.
 
-Press **Look** on a finding, or any bar or row, to see what drove it, who was paid and
-the entries. **Back to Home** returns you to the same place. In that panel,
-**Track spending less here** (optionally with a monthly target) measures whether a
-change holds; results appear under progress. A figure marked incomplete or estimated
-says why.
+Press any figure, bar or finding to see the comparison and the entries behind it.
+**Income** shows whether regular pay covers ordinary spending, every obligation and
+goals, and lets you say what an unidentified deposit is. **Retained income** shows
+where that money went. **Back to Home** returns you to the same place.
+
+**+ Add** is at the top of the page.
 
 ## Updating balances
 

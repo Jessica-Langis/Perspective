@@ -13,7 +13,13 @@ Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
 
 From the spending intelligence work:
 
-- On a phone, "Where our money goes" is one scroll down.
+- Reimbursements are not matched to the purchase they repay, so category figures and
+  trends are before them. Money's Budget and Explore totals are also before them.
+- Coverage of ordinary spending is from actual deposits; "every obligation" is from
+  the plan, so the two are not the same basis.
+- With less than a year of records, year to date has nothing to compare with.
+- The chosen period is not kept after the app is reloaded.
+- In landscape the header scrolls away, so "+ Add" means scrolling up.
 - Whether a month is complete is judged from account activity and can be wrong.
 - "Unexpected" spending is recognised only by a tag.
 - A year-over-year change shows only for slow recurring growth (needs 15 months).
