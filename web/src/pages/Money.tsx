@@ -3,7 +3,7 @@ import { MonthlyPreview } from '../ui/pay.tsx'
 import { Waterfall } from '../ui/monthly.tsx'
 import { Jobs } from '../ui/calculator.tsx'
 import { SpendingButton } from '../ui/spending.tsx'
-import { BillButton, billFields, EVERY } from '../ui/bills.tsx'
+import { BillButton, billFields, EVERY, withCategory, CategoryGuess } from '../ui/bills.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
 import { valuedBalance } from '../logic/balances.ts'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
@@ -268,6 +268,7 @@ function Bills() {
       </Card>
       <Fold title="Scheduled bills and income" open={!list(db, 'schedules').length}>
       <Records title="Scheduled bills and income" collection="schedules" rows={list(db, 'schedules')} fresh={() => ({ kind: 'bill', every: 'month', confirmed: true, bills: [] })}
+        preview={(text) => <CategoryGuess db={db} text={text} />} prepare={(v) => withCategory(db, v)}
         columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'How often', cell: (r) => EVERY.find((x) => x[0] === r.every)?.[1] }, { head: 'Amount', num: true, cell: (r) => money(r.amount), sort: (r) => r.amount }]}
         fields={billFields(db)} />
       {!!found.length && <Card title="Repeating charges noticed in your records">

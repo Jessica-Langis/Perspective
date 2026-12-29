@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, bill categories
+
+- A new or edited bill is saved with a category, guessed from the payee's earlier
+  entries or the name, so it is not also counted against a target.
+
 ## 29 December 2026, review
 
 - The weekly and monthly reviews show only steps with something to do, and a charge
