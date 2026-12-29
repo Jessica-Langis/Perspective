@@ -30,7 +30,7 @@ function SignIn({ api, onSignedIn, onDemo }: { api: Api | null; onSignedIn: () =
       const nonce = await api.nonce()
       if (gone || !window.google) return
       window.google.accounts.id.initialize({ client_id: CONFIG.clientId, nonce, callback: async (r: { credential: string }) => {
-        try { setMessage('Checking…'); const s = await api.signIn(r.credential); sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); onSignedIn() } catch (e: any) { setMessage(e.message); void start() }
+        try { setMessage('Checking…'); const s = await api.signIn(r.credential); localStorage.setItem(SESSION_KEY, JSON.stringify(s)); onSignedIn() } catch (e: any) { setMessage(e.message); void start() }
       } })
       window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', shape: 'pill' })
     }
@@ -125,18 +125,18 @@ export function Root() {
 
   const open = useCallback(async (demo: boolean) => {
     const store = createStore(demo ? memoryBackend(demoOps(todayText())) : googleBackend(api!))
-    try { setError(''); await store.load(); setLive({ store, demo }) } catch (e: any) { setError(e.message); sessionStorage.removeItem(SESSION_KEY) }
+    try { setError(''); await store.load(); setLive({ store, demo }) } catch (e: any) { setError(e.message); if (e.code === 'auth_required') localStorage.removeItem(SESSION_KEY) }
   }, [api])
 
   useEffect(() => {
     loadEngine().then(() => {
       setReady(true)
       if (location.hash.includes('demo')) { location.hash = '#/home'; void open(true); return }
-      try { if (api?.restore(JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null'))) void open(false) } catch { /* sign in again */ }
+      try { if (api?.restore(JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'))) void open(false) } catch { /* sign in again */ }
     }, (e) => setError(e.message))
   }, [api, open])
 
-  const exit = useCallback(() => { sessionStorage.removeItem(SESSION_KEY); if (live && !live.demo) void api?.signOut(); setLive(null); location.hash = '' }, [api, live])
+  const exit = useCallback(() => { localStorage.removeItem(SESSION_KEY); if (live && !live.demo) void api?.signOut(); setLive(null); location.hash = '' }, [api, live])
   if (!ready) return <p className="loading">{error || 'Opening…'}</p>
   if (live) return <Shell store={live.store} demo={live.demo} api={live.demo ? null : api} onExit={exit} look={look} setLook={setLookState} />
   return <>{error && <p className="error banner">{error}</p>}<SignIn api={api} onSignedIn={() => void open(false)} onDemo={() => void open(true)} /></>

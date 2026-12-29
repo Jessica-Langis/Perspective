@@ -13,7 +13,7 @@ Google Apps Script web app (project account)
 
 ## Data flow
 1. Sign-in: backend issues a nonce; Google Identity Services returns an ID token;
-   the backend verifies it and returns a 12-hour session token.
+   the backend verifies it and returns a 30-day session token.
 2. `load` returns every table. All analysis happens in browser memory.
 3. A change is validated by the engine, sent as `commit` with a request id and each
    record's last-seen revision, journaled, then written under a script lock.

@@ -10,12 +10,13 @@
  * Script properties (set by hand, never in source):
  *   CLIENT_ID  the OAuth web client id of this application
  *   USERS      address:role pairs, comma separated; role is owner, editor or viewer
+ *   SESSION_DAYS  optional: days before signing in with Google again (30 if unset, 90 at most)
  * Everything else is written by setup().
  */
 
 var APP = 'Perspective';
 var SCHEMA = 1;
-var SESSION_HOURS = 12;
+var SESSION_DAYS = 30; // how long a sign-in lasts; a SESSION_DAYS script property overrides it
 var MAX_BODY = 14 * 1024 * 1024;
 var MAX_CELL = 45000;
 var MAX_OPS = 25000;
@@ -164,7 +165,8 @@ function signIn_(idToken) {
 
   sweepSessions_();
   var token = random_();
-  var expires = Date.now() + SESSION_HOURS * 3600 * 1000;
+  var days = Math.min(Number(props_().getProperty('SESSION_DAYS')) || SESSION_DAYS, 90);
+  var expires = Date.now() + days * 24 * 3600 * 1000;
   props_().setProperty('s_' + hash_(token), JSON.stringify({ email: email, expires: expires }));
   return { session: token, expires: expires, email: email, role: role };
 }

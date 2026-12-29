@@ -156,3 +156,17 @@ describe('backup and restore', () => {
     expect(load(owner).tables.accounts).toHaveLength(1)
   })
 })
+
+describe('how long a sign-in lasts', () => {
+  const daysFor = (setting?: string) => {
+    const g = fakeGoogle()
+    g.context.setup()
+    if (setting) g.props.set('SESSION_DAYS', setting)
+    const before = Date.now()
+    const s = g.signIn('owner@example.test') as unknown as { expires: number }
+    return Math.round((s.expires - before) / 86_400_000)
+  }
+  it('is 30 days unless the owner sets another number, up to 90', () => {
+    expect([daysFor(), daysFor('15'), daysFor('365')]).toEqual([30, 15, 90])
+  })
+})

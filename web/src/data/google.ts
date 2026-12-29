@@ -1,5 +1,5 @@
-// Client of the Apps Script backend. The session token is kept in memory and in
-// sessionStorage only, so closing the tab signs out. No records are stored.
+// Client of the Apps Script backend. The session token is kept in this browser
+// until it expires or the person signs out. No records are stored.
 export type Session = { session: string; expires: number; email: string; role: 'owner' | 'editor' | 'viewer' }
 export const CONFIG = {
   scriptUrl: import.meta.env?.VITE_SCRIPT_URL ?? '',

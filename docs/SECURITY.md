@@ -3,7 +3,8 @@
 - Only `nonce` and `signIn` work without a session. Sign-in checks, on the server:
   Google's verification, issuer, audience, expiry, verified email, one-time nonce,
   no token replay, then the `USERS` list.
-- Sessions: 256-bit random, stored hashed, 12 hours. The list and role are re-read
+- Sessions: 256-bit random, stored hashed on the server, 30 days by default (`SESSION_DAYS`).
+  The browser keeps the token in local storage until it expires or you sign out. The list and role are re-read
   on every request, so removal takes effect at once.
 - Roles: viewer reads (including stored documents); editor also changes records,
   uploads and backs up; owner also previews and restores backups and sees status.
