@@ -18,8 +18,8 @@ estimates. **Hide** puts the list away; Settings brings it back.
 If an import has lines dated on or before an account's starting balance, leave
 the box ticked to keep that balance as you stated it.
 
-- **Home:** what you can spend, what needs attention (open an item for the reason
-  and evidence; snooze or dismiss), monthly briefing, bills, goals.
+- **Home:** what you can spend, what needs attention (the button goes where it is
+  fixed; tap the message for the reason; snooze or dismiss), briefing, bills, goals.
 - **Money:** *Activity* (transactions: edit, split, **Select** to change several,
   **Import**, category rules), *Budget*, *Income and bills*, *Accounts*. After
   changing a category you can have it remembered.

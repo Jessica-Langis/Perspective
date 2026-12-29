@@ -8,6 +8,7 @@ import { Checklist } from '../ui/setup.tsx'
 import { Card, Empty, Bars, Fold } from '../ui/kit.tsx'
 import { money, pct, addDays, monthName, dateText, friendlyDates } from '../data/format.ts'
 import { AffordButton } from '../ui/afford.tsx'
+import { need } from '../logic/needs.ts'
 import { briefing, buildInsights, safeId, visible, type Insight } from '../logic/insights.ts'
 
 const LEVEL = { act: 'Act', watch: 'Watch', idea: 'Opportunity', data: 'Missing information' }
@@ -22,21 +23,22 @@ export function InsightList({ items, limit = 6 }: { items: Insight[]; limit?: nu
   }
   return (
     <>
-      <ul className="insights">{items.slice(0, all ? items.length : limit).map((i) => (
+      <ul className="insights">{items.slice(0, all ? items.length : limit).map((i) => {
+        const n = need(i)
+        return (
         <li key={i.id} className={i.level}>
           <details>
-            <summary><span className="tag">{LEVEL[i.level]}</span><span className="title">{friendlyDates(i.title, today)}</span>{i.impact ? <span className="impact">{money(i.impact)} {i.basis}</span> : null}</summary>
-            <p>{friendlyDates(i.why, today)}</p>
+            <summary><span className="tag">{LEVEL[i.level]}</span><span className="title">{friendlyDates(n.title, today)}</span>{i.impact ? <span className="impact">{money(i.impact)} {i.basis}</span> : null}</summary>
+            <p>{n.title === i.title ? '' : `${friendlyDates(i.title, today).replace(/\.$/, '')}. `}{friendlyDates(i.why, today)}</p>
             {i.action && <p><b>You could:</b> {friendlyDates(i.action, today)}</p>}
             {!!i.evidence.length && <dl>{i.evidence.map(([k, v]) => <div key={k}><dt>{friendlyDates(k, today)}</dt><dd>{friendlyDates(String(v), today)}</dd></div>)}</dl>}
             <div className="row">
-              {i.txnIds?.length ? <button className="quiet" onClick={() => go(`money?ids=${i.txnIds!.slice(0, 40).join(',')}`)}>See the {i.txnIds.length} transactions</button> : null}
-              {i.go === 'documents' && <button className="quiet" onClick={() => go('documents')}>Open Documents</button>}
-              {(i.go === 'money') && !i.txnIds && <button className="quiet" onClick={() => go('money')}>Open Money</button>}
               {canEdit && <><button className="quiet" onClick={() => aside(i, 14)}>Snooze 2 weeks</button>{i.level !== 'act' && <button className="quiet" onClick={() => aside(i, null)}>Dismiss</button>}</>}
             </div>
           </details>
-        </li>))}</ul>
+          <button className="quiet fix" onClick={() => go(n.to)}>{n.button}</button>
+        </li>)
+      })}</ul>
       {items.length > limit && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length}`}</button>}
     </>
   )
