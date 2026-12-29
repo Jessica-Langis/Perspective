@@ -17,8 +17,8 @@ There is no phase 5.
 
 ## Spending intelligence and adoptability
 
-First version published 29 December 2026; the refinement waits for owner review
-(SPENDING_INTELLIGENCE.md).
+Published 29 December 2026, including the refinement; owner checks on the live app
+remain (SPENDING_INTELLIGENCE.md).
 
 ## Next, in order
 

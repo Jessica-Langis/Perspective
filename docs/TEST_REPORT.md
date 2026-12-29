@@ -2,6 +2,9 @@
 
 ## 29 December 2026, refinement (invented data, this container)
 
+Published through pull request 12; the deploy workflow passed. The live screens were
+not checked.
+
 | Check | Result |
 |---|---|
 | `cargo test --release` | hfi-calc 106 passed, 1 ignored; hfi-ledger 16; facade 1 |
