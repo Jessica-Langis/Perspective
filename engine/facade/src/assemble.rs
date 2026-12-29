@@ -259,10 +259,15 @@ impl<'a> Ctx<'a> {
             }
         }
         let history = self.history();
+        let mut saved = BTreeMap::new();
+        for bucket in w.buckets.iter().filter(|b| !b.planned_cost_id.is_empty()) {
+            *saved.entry(bucket.planned_cost_id.clone()).or_insert(0) += bucket.allocated;
+        }
         let mut report = budget::budget(&budget::Inputs {
             household: &w.household,
             targets: &w.targets,
             planned: &w.planned,
+            saved: &saved,
             settings: &w.budget_settings,
             categories: &categories,
             actuals: &actuals,
