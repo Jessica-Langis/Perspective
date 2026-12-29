@@ -63,15 +63,15 @@ copied from the last time and shown, so change them if the guess is wrong.
 
 ## Getting set up
 
-Home lists the five things still to enter and ticks them off. **Hide** puts the
-list away.
+Home lists the five things still to enter and ticks them off. Once all five are
+done the list becomes one folded line at the bottom. **Hide** puts it away.
 
 ## Home
 
-Three figures at the top, each opening into what it is made of: what is
-available until the next pay, how far regular pay covers the month, and net
-worth. Below: three things to do, last month's biggest spending changes, the next
-14 days, and what is ahead on the current plan.
+In order: what is free until the next pay (and the largest cost still ahead),
+whether regular pay covers the month, up to three things that need you, and what
+changed in spending and net worth. Tap a figure to see what it is made of.
+**Coming up**, **Ahead**, **Goals** and last month's briefing are folded below.
 
 ## Updating balances
 
@@ -83,7 +83,7 @@ compared with them. If they differ, import the missing transactions, or tick
 
 ## Weekly and monthly review
 
-Open it from **Do next** on Home; the button says when one is due (monthly once
+Open it from **Needs you** on Home; the button says when one is due (monthly once
 each calendar month, weekly seven days after the last).
 
 - **Weekly:** new entries, name the uncategorised ones, bills in the next 14 days.
@@ -95,7 +95,7 @@ import a statement, the review opens at the same step when you return.
 
 ## Can we afford…?
 
-From **Ahead** on Home, or Plan → What if. Enter the price and whether it is paid
+From **Ahead**, folded on Home, or Plan → What if. Enter the price and whether it is paid
 with money you have or a loan; the next 12 months are shown as now and with it.
 **Lose a job** and **New monthly cost** work the same way. Nothing is kept unless
 you press **Save to compare**.

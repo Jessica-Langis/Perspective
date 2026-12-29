@@ -164,7 +164,10 @@ pre { white-space: pre-wrap; font-size: .78rem; overflow-wrap: anywhere; }
 @media (max-width: 899px) { .fab { bottom: calc(4.6rem + env(safe-area-inset-bottom)); } .content { padding-bottom: 8rem; } }
 .lines li button { align-self: center; flex-shrink: 0; }
 @media (max-width: 899px) { .toast { bottom: calc(8.2rem + env(safe-area-inset-bottom)); } }
-.tiles { display: grid; gap: 1rem; grid-template-columns: repeat(3, 1fr); align-items: start; }
+.home { display: grid; gap: 1rem; grid-template-columns: 1fr 1fr; align-items: start; }
+.home-more { display: grid; gap: .6rem; margin-top: 1rem; min-width: 0; }
+.changed { display: grid; gap: .6rem; min-width: 0; }
+.changed h2 { margin: 0; }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: .7rem 1rem; min-width: 0; }
 .tile summary { display: flex; flex-direction: column; cursor: pointer; list-style: none; position: relative; }
 .tile summary::after { content: "›"; position: absolute; right: 0; top: 0; color: var(--soft); }
@@ -178,8 +181,7 @@ pre { white-space: pre-wrap; font-size: .78rem; overflow-wrap: anywhere; }
 .lines li > b { white-space: nowrap; }
 table.compare tbody th { white-space: nowrap; }
 @media (max-width: 899px) {
-  .tiles { grid-template-columns: 1fr 1fr; gap: .6rem; }
-  .tiles > :first-child, .tiles > [open] { grid-column: 1 / -1; }
+  .home { grid-template-columns: 1fr; gap: .6rem; }
 }
 @media (max-width: 640px) {
   .top { padding: .6rem .75rem; gap: .4rem; }

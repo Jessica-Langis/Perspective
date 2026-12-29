@@ -38,6 +38,23 @@ export function extraPay(db: DB, month: string) {
   return total
 }
 
+/**
+ * The largest planned cost or tax bill due after `until` and within a year:
+ * money that "free until next pay" does not yet hold back.
+ */
+export function largestLater(db: DB, until: string, today: string) {
+  const end = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`
+  const next = (date: string, yearly: boolean) => {
+    let d = date
+    while (yearly && d < today) d = `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`
+    return d
+  }
+  return [
+    ...list(db, 'planned').map((p) => ({ label: String(p.label), amount: Number(p.amount), date: next(String(p.dueDate ?? ''), !!p.yearly) })),
+    ...list(db, 'taxItems').map((t) => ({ label: String(t.label), amount: t.amount - (t.paid ?? 0), date: String(t.dueDate ?? '') })),
+  ].filter((x) => x.amount > 0 && x.date > until && x.date <= end).sort((x, y) => y.amount - x.amount)[0] ?? null
+}
+
 /** The biggest category changes between the last two full months. */
 export function spendingChanges(db: DB, today: string) {
   const month = addMonths(today.slice(0, 7), -1), prior = addMonths(month, -1)

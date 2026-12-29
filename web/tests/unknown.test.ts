@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { engine, loadEngine } from '../src/engine.ts'
 import { emptyDB, toWorld, DEFAULT_ACCOUNTS } from '../src/data/model.ts'
-import { conditions } from '../src/logic/home.ts'
+import { conditions , largestLater } from '../src/logic/home.ts'
 
 beforeAll(() => loadEngine(readFileSync(new URL('../public/engine.wasm', import.meta.url))))
 
@@ -13,5 +13,15 @@ describe('nothing entered', () => {
     for (const a of DEFAULT_ACCOUNTS) db.accounts.set(a.id, a)
     const a = engine('analyze', toWorld(db, '2026-12-29', '2026-12'))
     expect(conditions(db, a, String).map((c) => c[1])).toEqual([null, null, null, null, null])
+  })
+})
+
+describe('the cost still ahead on Home', () => {
+  it('is the largest dated cost after the next pay, within a year', () => {
+    const db = emptyDB()
+    db.planned.set('a', { id: 'a', label: 'Property tax', amount: 290_000, dueDate: '2026-04-30', yearly: true } as any)
+    db.planned.set('b', { id: 'b', label: 'Old trip', amount: 900_000, dueDate: '2026-06-01', yearly: false } as any)
+    db.taxItems.set('t', { id: 't', label: 'Balance due', amount: 100_000, paid: 0, dueDate: '2027-04-15' } as any)
+    expect(largestLater(db, '2027-01-05', '2026-12-29')).toEqual({ label: 'Property tax', amount: 290_000, date: '2027-04-30' })
   })
 })
