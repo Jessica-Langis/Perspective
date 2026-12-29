@@ -90,8 +90,10 @@ each calendar month, weekly seven days after the last).
 - **Monthly:** missing statements, uncategorised entries, balances not updated
   this month, charges that went up, what changed.
 
-Press **Next** to skip a step and **Finish review** at the end. If you leave to
-import a statement, the review opens at the same step when you return.
+Only steps with something to do are shown; the rest are listed underneath. A charge
+that went up can update its scheduled bill there. Press **Next** to skip a step and
+**Finish review** at the end. If you leave to import a statement, the review opens at
+the same step when you return.
 
 ## Can we afford…?
 

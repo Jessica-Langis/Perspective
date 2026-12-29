@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, review
+
+- The weekly and monthly reviews show only steps with something to do, and a charge
+  that went up can update its scheduled bill there.
+
 ## 29 December 2026, goals and balances
 
 - Home's Goals shows when an account holds less than its goals claim.
