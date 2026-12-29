@@ -91,6 +91,14 @@ saved for again.
 - Yearly costs stay at a twelfth whatever is saved. A goal not linked to a planned cost
   is not netted off.
 
+## Goal dates in comparisons
+
+Added 29 December 2026. "Can we afford?" shows the month from which each unfinished goal
+stays funded, with and without the change. A goal drawn on to cover a shortfall counts
+again only once it is made up. Other goal dates are unchanged: they are the first month
+the target is met. The goal form shows what is left over the months to its date,
+rounded up.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

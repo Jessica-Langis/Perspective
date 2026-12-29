@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, goals in "Can we afford?"
+
+- A comparison shows when each goal is reached, with and without the change.
+- The goal form shows the monthly amount needed for its date.
+
 ## 29 December 2026, debt-free date
 
 - A debt paid only as required, such as a mortgage, no longer hides when the other

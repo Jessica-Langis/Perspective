@@ -3,6 +3,7 @@ import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
 import { debtsBesides, conditions, hasWealth } from '../logic/home.ts'
 import { Waterfall } from '../ui/monthly.tsx'
 import { useApp, Records, Setting } from '../ui/app.tsx'
+import { goalNeed } from '../logic/goals.ts'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, Fold, typed, type Field } from '../ui/kit.tsx'
 import { money, pct, dateText } from '../data/format.ts'
 import { AffordButton } from '../ui/afford.tsx'
@@ -13,7 +14,7 @@ import { toWorld } from '../data/model.ts'
 const STRATEGY: Record<string, string> = { avalanche: 'Highest rate first', snowball: 'Smallest balance first', cashFlow: 'Free up payments first', hybrid: 'Small balances, then highest rate' }
 
 function Goals() {
-  const { db, a } = useApp()
+  const { db, a, today } = useApp()
   const p = a.plan, known = hasWealth(db), besides = known && p.totalDebt ? debtsBesides(p) : null
   return (
     <>
@@ -25,7 +26,10 @@ function Goals() {
         <Stat label="Interest ahead" value={known ? money(p.chosen.interest) : 'Unknown'} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
       </div>
       <Waterfall monthly={p.monthly} />
-      <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} fresh={() => ({ ...(db.buckets.size ? { kind: 'sinking' } : { kind: 'emergency', name: 'Emergency fund' }), priority: 1, targetDate: '', accountId: '', plannedCostId: '', allocated: 0 })}
+      <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} preview={(text) => {
+        const need = goalNeed({ target: typed(text.target, 100) ?? 0, allocated: typed(text.allocated, 100) ?? 0, targetDate: text.targetDate }, today)
+        return need === null ? null : <p className="muted">{need ? `About ${money(need)} a month reaches it by that date.` : 'Already reached.'}</p>
+      }} fresh={() => ({ ...(db.buckets.size ? { kind: 'sinking' } : { kind: 'emergency', name: 'Emergency fund' }), priority: 1, targetDate: '', accountId: '', plannedCostId: '', allocated: 0 })}
         prepare={(v) => { if (!(v.target > 0)) throw new Error('Enter a target above zero.'); return v }}
         columns={[{ head: 'Goal', cell: (r) => r.name }, { head: 'Saved', num: true, cell: (r) => money(r.allocated) }, { head: 'Target', num: true, cell: (r) => money(r.target) },
           { head: 'Finishes', cell: (r) => { const g = p.chosen.goals.find((x: any) => x.name === r.name); return !g ? '—' : <span className={g.onCourse ? '' : 'bad'}>{g.date ? dateText(g.date) : 'not on this plan'}{!g.onCourse && g.requiredPerMonth ? ` · needs ${money(g.requiredPerMonth)}/mo` : ''}</span> } }]}
