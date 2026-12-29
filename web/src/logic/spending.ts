@@ -1,8 +1,9 @@
 // What the household spends, how complete the records behind it are, and what
 // changed. Every figure is worked out from recorded entries; nothing is filled in.
-import { addDays, addMonths, dayGap, monthName } from '../data/format.ts'
+import { addDays, addMonths, dateText, dayGap, monthName } from '../data/format.ts'
 import { list, UNCAT_OUT, type DB, type Txn } from '../data/model.ts'
 import { facts, type Fact } from './analytics.ts'
+import { differences } from './balances.ts'
 import { merchantKey } from './rules.ts'
 
 export type SpendClass = 'fixed' | 'essential' | 'lifestyle' | 'recurring' | 'irregular' | 'unexpected' | 'unclassified'
@@ -13,9 +14,17 @@ export const CLASSES: [SpendClass, string][] = [
 export const className = (c: SpendClass) => CLASSES.find((x) => x[0] === c)![1]
 
 export type Row = Fact & { cls: SpendClass }
-export type MonthState = { state: 'complete' | 'partial' | 'current' | 'none'; why: string }
+/** `verified` means every watched account was checked against a statement or balance covering the month. */
+export type MonthState = { state: 'complete' | 'partial' | 'current' | 'none'; why: string; verified?: boolean }
+export type Range = { from: string; to: string }
+/** A figure is the sum over its ranges times a factor, so averages and totals read the same way. */
+export type Side = { ranges: Range[]; factor: number }
 export type Totals = {
   primary: number; supplemental: number; otherIncome: number; income: number
+  /** Deposits nothing has identified; counted in income, never as regular pay. */
+  unconfirmed: number
+  /** Consumption before reimbursements: what categories and payees add up to. */
+  gross: number
   /** Consumption, less reimbursements received. */
   spending: number
   reimbursed: number
@@ -40,6 +49,21 @@ function plannedMatch(db: DB, f: Fact) {
     const due = p.yearly ? `${f.date.slice(0, 4)}${String(p.dueDate).slice(4)}` : String(p.dueDate)
     return Math.abs(dayGap(f.date, due)) <= 45
   })
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+/** A whole month, or its first days. Day 31 stands for the end of any month. */
+export const monthRange = (month: string, throughDay = 31): Range => ({ from: `${month}-01`, to: `${month}-${pad(throughDay)}` })
+export const inRanges = (date: string, ranges: Range[]) => ranges.some((r) => date >= r.from && date <= r.to)
+const noTotals = (): Totals => ({ primary: 0, supplemental: 0, otherIncome: 0, income: 0, unconfirmed: 0, gross: 0, spending: 0, reimbursed: 0, ordinary: 0, principal: 0, saved: 0,
+  byClass: { fixed: 0, essential: 0, lifestyle: 0, recurring: 0, irregular: 0, unexpected: 0, unclassified: 0 } })
+
+export function sideTotals(l: Ledger, side: Side): Totals {
+  const out = noTotals()
+  const parts = side.ranges.map((r) => l.totalsIn(r))
+  for (const k of Object.keys(out) as (keyof Totals)[]) if (k !== 'byClass') out[k] = Math.round(parts.reduce((n, p) => n + (p[k] as number), 0) * side.factor)
+  for (const c of Object.keys(out.byClass) as SpendClass[]) out.byClass[c] = Math.round(parts.reduce((n, p) => n + p.byClass[c], 0) * side.factor)
+  return out
 }
 
 export function ledger(db: DB, a: any, today: string) {
@@ -93,6 +117,13 @@ export function ledger(db: DB, a: any, today: string) {
   const watched = [...seenBy].map(([id, s]) => ({ account: db.accounts.get(id)!, ...s }))
     .filter((x) => !x.account.closed && ['checking', 'creditCard'].includes(x.account.subtype) && x.months.size >= 2)
 
+  const statements = list(db, 'expected').map((e) => ({ id: String(e.accountId), date: String(e.date ?? `${e.month}-28`) }))
+  const checks = Object.entries((db.settings.get('balanceChecks')?.value ?? {}) as Record<string, { date: string }>).map(([id, c]) => ({ id, date: c.date }))
+  const off = differences(db)
+  /** A statement closing late in the month or after it, or a balance checked after it that agreed. */
+  const proven = (id: string, month: string) => !off.some((d) => d.id === id && d.date >= `${month}-01`)
+    && (statements.some((s) => s.id === id && s.date >= `${month}-25` && s.date < `${addMonths(month, 2)}-01`) || checks.some((c) => c.id === id && c.date > `${month}-31`))
+
   const states = new Map<string, MonthState>()
   const state = (month: string): MonthState => {
     let s = states.get(month)
@@ -112,7 +143,10 @@ export function ledger(db: DB, a: any, today: string) {
         const usually = [...endOf.values()].sort((a, b) => a - b)[Math.floor(endOf.size / 2)] ?? 0
         if (usually >= 20 && Number(last.slice(8)) < 20 && !w.dates.some((d) => d > `${month}-31`)) return { state: 'partial', why: `${w.account.name} stops on the ${Number(last.slice(8))}.` }
       }
-      return { state: 'complete', why: '' }
+      const differs = off.find((d) => d.date.startsWith(month) && watched.some((w) => w.account.id === d.id))
+      if (differs) return { state: 'partial', why: `${differs.name} does not match its statement.` }
+      const open = watched.filter((w) => w.first.slice(0, 7) <= month)
+      return { state: 'complete', why: '', verified: open.length > 0 && open.every((w) => proven(w.account.id, month)) }
     })()
     states.set(month, s)
     return s
@@ -121,15 +155,13 @@ export function ledger(db: DB, a: any, today: string) {
   const months = firstDate ? (() => { const out: string[] = []; for (let m = firstDate.slice(0, 7); m <= current; m = addMonths(m, 1)) out.push(m); return out })() : []
   const complete = months.filter((m) => state(m).state === 'complete')
 
-  /** Totals for one month, or for part of it up to a day of the month. */
-  const totals = (month: string, throughDay = 31): Totals => {
-    const inside = (date: string) => date.startsWith(month) && Number(date.slice(8)) <= throughDay
-    const t: Totals = { primary: 0, supplemental: 0, otherIncome: 0, income: 0, spending: 0, reimbursed: 0, ordinary: 0, principal: 0, saved: 0,
-      byClass: { fixed: 0, essential: 0, lifestyle: 0, recurring: 0, irregular: 0, unexpected: 0, unclassified: 0 } }
+  const totalsIn = (range: Range): Totals => {
+    const inside = (date: string) => date >= range.from && date <= range.to
+    const t = noTotals()
     for (const r of rows) {
       if (!inside(r.date)) continue
       if (r.flow === 'Spending') {
-        t.spending += r.amount; t.byClass[r.cls] += r.amount
+        t.gross += r.amount; t.byClass[r.cls] += r.amount
         if (r.cls !== 'irregular' && r.cls !== 'unexpected') t.ordinary += r.amount
       } else if (r.incomeClass === 'reimbursement') t.reimbursed += r.amount
       else {
@@ -137,19 +169,22 @@ export function ledger(db: DB, a: any, today: string) {
         if (r.incomeClass === 'supplemental') t.supplemental += r.amount
         else if (r.incomeClass === 'baseline') t.primary += r.amount
         else t.otherIncome += r.amount
+        if (r.incomeClass === 'unconfirmed') t.unconfirmed += r.amount
       }
     }
     for (const m of moves) if (inside(m.date)) { t.principal += m.principal; t.saved += m.saved }
-    t.spending -= t.reimbursed
+    t.spending = t.gross - t.reimbursed
     t.ordinary -= t.reimbursed
     return t
   }
+  /** Totals for one month, or for part of it up to a day of the month. */
+  const totals = (month: string, throughDay = 31) => totalsIn(monthRange(month, throughDay))
 
   /** Up to `n` complete months before one, newest last. */
   const before = (month: string, n: number) => complete.filter((m) => m < month).slice(-n)
   const lastComplete = complete.filter((m) => m < current).at(-1) ?? null
 
-  return { db, today, current, rows, months, complete, lastComplete, state, totals, before, moves }
+  return { db, today, current, firstDate, rows, months, complete, lastComplete, state, totals, totalsIn, before, moves }
 }
 
 export const average = (ns: number[]) => (ns.length ? Math.round(ns.reduce((a, b) => a + b, 0) / ns.length) : 0)
@@ -159,21 +194,82 @@ export const monthsText = (months: string[]) => months.length === 0 ? 'no earlie
   : months.length === 1 ? monthName(months[0])
     : `${monthName(months[0]).replace(months[0].slice(0, 4) === months.at(-1)!.slice(0, 4) ? / \d{4}$/ : /$^/, '')} to ${monthName(months.at(-1)!)}`
 
-/** A period and what it is compared with. A month still running is compared up to the same day. */
-export type Period = { month: string; through: number; against: string[]; partial: boolean; label: string; againstLabel: string; why: string }
+export type Choice = 'now' | 'last' | '3m' | '6m' | 'ytd' | 'custom'
+export const CHOICES: [Choice, string][] = [['now', 'This month to date'], ['last', 'Last month'], ['3m', 'Last 3 months'], ['6m', 'Last 6 months'], ['ytd', 'Year to date'], ['custom', 'Custom']]
 
+/** The dates looked at, the dates they are compared with, and what qualifies either. */
+export type Period = {
+  choice: Choice; now: Range; current: Side; earlier: Side
+  /** The last month the period reaches into. */
+  month: string; through: number
+  /** Months the comparison actually rests on. */
+  against: string[]
+  partial: boolean; label: string; againstLabel: string; why: string; verified: boolean
+}
+
+const ordinal = (d: number) => `${d}${[1, 21, 31].includes(d) ? 'st' : [2, 22].includes(d) ? 'nd' : [3, 23].includes(d) ? 'rd' : 'th'}`
+const span = (from: string, n: number) => Array.from({ length: n }, (_, i) => addMonths(from, i))
+const monthsOf = (r: Range) => { const out: string[] = []; for (let m = r.from.slice(0, 7); m <= r.to.slice(0, 7); m = addMonths(m, 1)) out.push(m); return out }
+
+/** One calendar month. The month asked for is the month shown, complete or not. */
 export function period(l: Ledger, month: string): Period {
   const partial = month === l.current
   const through = partial ? Number(l.today.slice(8)) : 31
   const against = partial ? l.before(month, 1) : l.before(month, 3)
   const state = l.state(month)
+  const now = monthRange(month, through)
   return {
-    month, through, against, partial,
-    label: partial ? `${monthName(month)} to the ${through}${[1, 21, 31].includes(through) ? 'st' : [2, 22].includes(through) ? 'nd' : [3, 23].includes(through) ? 'rd' : 'th'}` : monthName(month),
+    choice: partial ? 'now' : 'last', now, month, through, against, partial,
+    current: { ranges: [now], factor: 1 },
+    earlier: { ranges: against.map((m) => monthRange(m, through)), factor: 1 / Math.max(1, against.length) },
+    label: partial ? `${monthName(month)} to the ${ordinal(through)}` : monthName(month),
     againstLabel: !against.length ? 'no complete earlier month'
       : partial ? `the same days of ${monthName(against[0])}`
         : against.length === 1 ? monthName(against[0]) : `a usual month, ${monthsText(against)}`,
-    why: state.state === 'complete' ? '' : state.why,
+    why: state.state === 'complete' ? '' : state.why, verified: !!state.verified,
+  }
+}
+
+const incomplete = (l: Ledger, months: string[]) => months.filter((m) => m !== l.current && l.state(m).state !== 'complete')
+const gapText = (months: string[]) => (months.length ? `${months.map(monthName).join(', ')} ${months.length === 1 ? 'is' : 'are'} incomplete.` : '')
+
+export function choosePeriod(l: Ledger, choice: Choice, custom?: Partial<Range>): Period {
+  if (choice === 'now') return period(l, l.current)
+  if (choice === 'last') return period(l, addMonths(l.current, -1))
+  if (choice === '3m' || choice === '6m') {
+    const n = choice === '3m' ? 3 : 6
+    const months = span(addMonths(l.current, -n), n)
+    const against = span(addMonths(months[0], -n), n).filter((m) => l.state(m).state === 'complete')
+    const now = { from: `${months[0]}-01`, to: `${months.at(-1)}-31` }
+    return {
+      choice, now, month: months.at(-1)!, through: 31, against, partial: false,
+      current: { ranges: [now], factor: 1 },
+      earlier: { ranges: against.map((m) => monthRange(m)), factor: n / Math.max(1, against.length) },
+      label: monthsText(months),
+      againstLabel: !against.length ? 'no complete earlier months' : against.length === n ? monthsText(against) : `${n} months at the rate of ${against.map(monthName).join(', ')}`,
+      why: gapText(incomplete(l, months)), verified: months.every((m) => l.state(m).verified),
+    }
+  }
+  let from = choice === 'ytd' ? `${l.current.slice(0, 4)}-01-01` : custom?.from || `${l.current}-01`
+  let to = choice === 'ytd' ? l.today : custom?.to || l.today
+  if (from > to) [from, to] = [to, from]
+  if (to > l.today) to = l.today
+  if (from > to) from = to
+  const now = { from, to }
+  const year = (d: string) => `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`
+  const days = dayGap(from, to) + 1
+  const before = choice === 'ytd' ? { from: year(from), to: year(to) } : { from: addDays(from, -days), to: addDays(from, -1) }
+  // Compared only when the records cover all of the earlier dates.
+  const usable = !!l.firstDate && l.firstDate <= before.from && !incomplete(l, monthsOf(before)).length
+  const months = monthsOf(now)
+  const earlierGap = !usable ? 'The records do not cover the earlier dates, so nothing is compared.' : ''
+  const label = choice === 'ytd' ? `${from.slice(0, 4)} to date` : `${dateText(from)} to ${dateText(to)}`
+  return {
+    choice, now, month: to.slice(0, 7), through: 31, against: usable ? monthsOf(before) : [], partial: to >= l.today,
+    current: { ranges: [now], factor: 1 }, earlier: { ranges: usable ? [before] : [], factor: 1 },
+    label, againstLabel: !usable ? 'no comparable earlier period' : choice === 'ytd' ? 'the same dates a year earlier' : `the ${days} days before`,
+    why: [gapText(incomplete(l, months)), l.firstDate > from ? `Records start ${dateText(l.firstDate)}.` : '', earlierGap].filter(Boolean).join(' '),
+    verified: months.every((m) => l.state(m).verified),
   }
 }
 
@@ -183,9 +279,10 @@ export type Change = {
   driver: string; merchant: string; merchantDelta: number
 }
 
-export type Dim = 'category' | 'merchant' | 'cls'
+export type Dim = 'category' | 'merchant' | 'cls' | 'member' | 'project' | 'recurring'
 
-export const pick = (l: Ledger, month: string, through = 31) => l.rows.filter((r) => r.flow === 'Spending' && r.month === month && Number(r.date.slice(8)) <= through)
+export const rowsIn = (l: Ledger, ranges: Range[]) => l.rows.filter((r) => r.flow === 'Spending' && inRanges(r.date, ranges))
+export const pick = (l: Ledger, month: string, through = 31) => rowsIn(l, [monthRange(month, through)])
 
 function tally(rows: Row[], dim: Dim) {
   const out = new Map<string, Row[]>()
@@ -197,23 +294,25 @@ const sum = (rows: Row[]) => rows.reduce((n, r) => n + r.amount, 0)
 const count = (rows: Row[]) => new Set(rows.map((r) => r.txnId)).size
 
 /** What moved against the comparison, largest first, with what the records show about how. */
-export function changes(l: Ledger, p: Period, dim: Dim = 'category', keep: (r: Row) => boolean = () => true): Change[] {
-  if (!p.against.length) return []
-  const now = tally(pick(l, p.month, p.through).filter(keep), dim)
-  const earlier = p.against.map((m) => tally(pick(l, m, p.through).filter(keep), dim))
+export function changes(l: Ledger, p: { current: Side; earlier: Side }, dim: Dim = 'category', keep: (r: Row) => boolean = () => true): Change[] {
+  if (!p.earlier.ranges.length) return []
+  const now = tally(rowsIn(l, p.current.ranges).filter(keep), dim)
+  const earlier = p.earlier.ranges.map((range) => tally(rowsIn(l, [range]).filter(keep), dim))
+  // Factors turn the sums into the figure being compared: a total, or a month's worth.
+  const f = p.current.factor, g = p.earlier.factor
   const keys = new Set([...now.keys(), ...earlier.flatMap((e) => [...e.keys()])])
   return [...keys].map((key): Change => {
     const rows = now.get(key) ?? []
     const past = earlier.map((e) => e.get(key) ?? [])
-    const total = sum(rows), usual = average(past.map(sum))
-    const n = count(rows), n0 = past.reduce((x, r) => x + count(r), 0) / past.length
+    const total = Math.round(sum(rows) * f), usual = Math.round(past.reduce((x, r) => x + sum(r), 0) * g)
+    const n = count(rows) * f, n0 = past.reduce((x, r) => x + count(r), 0) * g
     const a = n ? Math.round(total / n) : 0, a0 = n0 ? Math.round(usual / n0) : 0
     const delta = total - usual
     // Split the change into how often and how much each time.
     const often = (n - n0) * a0, bigger = n * (a - a0)
     const by = new Map<string, number>()
-    for (const r of rows) by.set(r.merchant, (by.get(r.merchant) ?? 0) + r.amount)
-    for (const month of past) for (const r of month) by.set(r.merchant, (by.get(r.merchant) ?? 0) - r.amount / past.length)
+    for (const r of rows) by.set(r.merchant, (by.get(r.merchant) ?? 0) + r.amount * f)
+    for (const part of past) for (const r of part) by.set(r.merchant, (by.get(r.merchant) ?? 0) - r.amount * g)
     const [merchant, moved] = [...by].sort((x, y) => (delta >= 0 ? y[1] - x[1] : x[1] - y[1]))[0] ?? ['', 0]
     const largest = rows.reduce((x, r) => Math.max(x, r.amount), 0)
     const driver = !delta ? ''
@@ -234,29 +333,42 @@ export const habitual = (r: Row) => r.cls !== 'irregular' && r.cls !== 'unexpect
 export const notable = (c: Change) => Math.abs(c.delta) >= 5000 && Math.abs(c.delta) * 10 >= c.usual
 
 export function breakdown(l: Ledger, p: Period, dim: Dim) {
-  return [...tally(pick(l, p.month, p.through), dim)].map(([key, rows]) => ({ key, value: sum(rows), count: count(rows) })).sort((a, b) => b.value - a.value)
+  return [...tally(rowsIn(l, p.current.ranges), dim)].map(([key, rows]) => ({ key, value: sum(rows), count: count(rows) })).sort((a, b) => b.value - a.value)
 }
 
 /** The share of a period's spending that has no classification. */
-export function unclassifiedShare(l: Ledger, month: string) {
-  const t = l.totals(month)
-  return t.spending > 0 ? Math.max(0, t.byClass.unclassified) / t.spending : 0
+export function unclassifiedShare(l: Ledger, month: string | Range) {
+  const t = typeof month === 'string' ? l.totals(month) : l.totalsIn(month)
+  return t.gross > 0 ? Math.max(0, t.byClass.unclassified) / t.gross : 0
 }
 
 /**
  * Regular income against ordinary outgoings (ordinary spending and loan
  * principal), averaged over up to three complete months.
  */
-export function coverageByPrimary(l: Ledger) {
-  const months = l.before(l.current, 3)
+export function coverageByPrimary(l: Ledger, end = l.current) {
+  const months = l.before(end, 3)
   if (!months.length) return null
   const t = months.map((m) => l.totals(m))
   const primary = average(t.map((x) => x.primary))
   const outgo = average(t.map((x) => x.ordinary + x.principal))
   const supplemental = average(t.map((x) => x.supplemental))
+  const unconfirmed = average(t.map((x) => x.unconfirmed))
   if (primary <= 0 || outgo <= 0) return null
   const gap = Math.max(0, outgo - primary)
-  return { months, primary, outgo, supplemental, gap, bp: Math.round((primary * 10000) / outgo) }
+  return { months, primary, outgo, supplemental, unconfirmed, gap, bp: Math.round((primary * 10000) / outgo) }
+}
+
+/**
+ * Beyond ordinary spending: the planning engine's month of regular pay (which also
+ * takes planned costs and tax funding), then the goals' monthly amounts.
+ */
+export function obligations(a: any) {
+  const m = a?.plan?.monthly
+  const goalsNeed: number = (a?.plan?.chosen?.goals ?? []).reduce((n: number, g: any) => n + (g.requiredPerMonth ?? 0), 0)
+  const full: number | null = m ? m.left : null
+  return { full, goals: full === null ? null : full - goalsNeed - (m.invest ?? 0), goalsNeed: goalsNeed + (m?.invest ?? 0),
+    irregular: (m?.irregular ?? 0) as number, taxShort: (a?.taxReserve?.totalGap ?? 0) as number }
 }
 
 /** Months with more pay dates than usual for a job: more income, not a raise. */
@@ -290,4 +402,31 @@ export function upcomingCosts(db: DB, today: string, days = 90) {
       held: list(db, 'buckets').filter((b) => b.plannedCostId === p.id).reduce((n, b) => n + (b.allocated ?? 0), 0) as number | null })),
     ...list(db, 'taxItems').map((t) => ({ id: t.id, label: String(t.label), amount: t.amount - (t.paid ?? 0), date: String(t.dueDate ?? ''), held: null as number | null })),
   ].filter((x) => x.amount > 0 && x.date >= today && x.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/**
+ * Where income not spent went. Every entry balances, so what was retained equals
+ * the change across the household's own accounts, with nothing left over.
+ */
+export function retainedMoves(l: Ledger, ranges: Range[]) {
+  const by = new Map<string, number>()
+  const txns = new Set<string>()
+  const spent = new Set(l.rows.filter((r) => inRanges(r.date, ranges)).map((r) => r.txnId))
+  for (const t of list(l.db, 'txns') as Txn[]) {
+    if (t.voided || t.date > l.today || !inRanges(t.date, ranges) || t.postings.some((p) => p.accountId === 'opening-balances')) continue
+    for (const p of t.postings) {
+      const acct = l.db.accounts.get(p.accountId)
+      if (!acct || (acct.kind !== 'asset' && acct.kind !== 'liability')) continue
+      const group = ['checking', 'cash'].includes(acct.subtype) ? 'cash' : SAVING.includes(acct.subtype) ? acct.subtype : acct.subtype === 'loan' ? 'loan' : acct.subtype === 'creditCard' ? 'card' : 'other'
+      by.set(group, (by.get(group) ?? 0) + p.amount)
+      // Shown as support: entries that moved money without being income or spending.
+      if (!spent.has(t.id)) txns.add(t.id)
+    }
+  }
+  const names: [string, string, string][] = [
+    ['cash', 'Added to checking and cash', 'Taken from checking and cash'], ['savings', 'Moved into savings', 'Drawn from savings'],
+    ['retirement', 'Moved into retirement accounts', 'Taken from retirement accounts'], ['investment', 'Invested', 'Sold from investments'],
+    ['loan', 'Loan principal paid off', 'Added to loans'], ['card', 'Card balances paid down', 'Card balances grew'], ['other', 'Other accounts, up', 'Other accounts, down'],
+  ]
+  return { lines: names.flatMap(([k, up, down]) => { const v = by.get(k) ?? 0; return v ? [{ label: v > 0 ? up : down, value: v }] : [] }), transferIds: [...txns] }
 }

@@ -33,6 +33,8 @@ export default function Explore({ params }: { params: URLSearchParams }) {
   const [drill, setDrill] = useState<{ title: string; rows: Fact[] } | null>(null)
   const f = v.filters
   const rows = useMemo(() => filter(all, f), [all, f])
+  // Reimbursements are deposits, not assigned to a category, so they are stated beside the gross figure.
+  const repaid = measure(all.filter((r) => r.incomeClass === 'reimbursement' && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to)), 'income') ?? 0
   const table = useMemo(() => pivot(rows, v.rows, v.cols, v.m, v.top), [rows, v])
   const show = fmt(v.m)
   const label = (d: keyof Fact) => DIMENSIONS.find((x) => x[0] === d)?.[1] ?? d
@@ -79,6 +81,8 @@ export default function Explore({ params }: { params: URLSearchParams }) {
         <Stat label="Average transaction" value={money(measure(rows, 'average'))} />
         <Stat label="Discretionary share" value={fmt('discretionary')(measure(rows, 'discretionary'))} />
       </div>
+      {!!repaid && v.m === 'spending' && <p className="muted">Spending here is before reimbursements. {money(repaid)} of reimbursements in these dates is not assigned to any category{Object.entries(f.pick).some(([k, x]) => k !== 'flow' && x?.length) || f.search ? '.' : `; net spending is ${money((measure(rows.filter((r) => r.flow === 'Spending'), 'spending') ?? 0) - repaid)}.`}</p>}
+      {!!repaid && v.m === 'income' && <p className="muted">Income here includes {money(repaid)} of reimbursements; Home takes them off spending instead.</p>}
       {rows.length ? <>
         <Card title={`${MEASURES[v.m]} by ${label(v.rows)}`}>
           <Bars items={v.rows === 'month' ? months : chart(v.rows)} format={(x) => show(x)} onPick={(k) => toggle(v.rows, k)} picked={f.pick[v.rows]} />

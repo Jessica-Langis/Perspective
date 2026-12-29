@@ -79,7 +79,9 @@ export function spendingChanges(db: DB, today: string) {
     by.set(r.category, c)
   }
   const all = [...by.values()]
-  return { month, prior, total: all.reduce((n, c) => n + c.now, 0), before: all.reduce((n, c) => n + c.before, 0),
+  // Reimbursements come off the totals, as on Home; they belong to no category.
+  const repaid = (m: string) => facts(db, merchantKey).filter((r) => r.incomeClass === 'reimbursement' && r.month === m).reduce((n, r) => n + r.amount, 0)
+  return { month, prior, total: all.reduce((n, c) => n + c.now, 0) - repaid(month), before: all.reduce((n, c) => n + c.before, 0) - repaid(prior),
     changes: all.filter((c) => c.now !== c.before).sort((a, b) => Math.abs(b.now - b.before) - Math.abs(a.now - a.before)).slice(0, 3) }
 }
 

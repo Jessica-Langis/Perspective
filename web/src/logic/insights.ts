@@ -7,11 +7,13 @@ import { extraPay, debtsBesides } from './home.ts'
 import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
-import { facts, measure } from './analytics.ts'
-import { habitual, ledger, type Ledger } from './spending.ts'
+import { facts } from './analytics.ts'
+import { habitual, ledger, period, type Ledger, type Period, type Row, type Side } from './spending.ts'
 import { spendingFindings } from './findings.ts'
 
-export type Drill = { kind: 'category' | 'merchant' | 'cls' | 'income' | 'month' | 'txns'; key: string; month: string }
+export type Drill = { kind: 'category' | 'merchant' | 'cls' | 'member' | 'project' | 'recurring' | 'income' | 'retained' | 'month' | 'txns'; key: string; month: string; finding?: string }
+/** The dates and filter a finding was worked out from. */
+export type Scope = { current: Side; earlier: Side; label: string; againstLabel: string; match: (r: Row) => boolean; note: string }
 export type Kind = 'diagnostic' | 'predictive' | 'opportunity' | 'progress' | 'risk' | 'data'
 export type Insight = {
   id: string; level: 'act' | 'watch' | 'idea' | 'data' | 'good'; title: string; why: string; action?: string
@@ -21,7 +23,7 @@ export type Insight = {
   period?: string
   timeframe?: 'once' | 'month' | 'year'
   confidence?: 'high' | 'moderate' | 'low'
-  drill?: Drill; due?: string; persistent?: boolean
+  drill?: Drill; scope?: Scope; due?: string; persistent?: boolean
   /** Missing data that makes other findings unreliable. */
   blocking?: boolean
 }
@@ -46,11 +48,11 @@ export function score(i: Insight, today: string) {
     - (i.confidence === 'low' ? 40 : i.confidence === 'moderate' ? 10 : 0)
 }
 
-export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(db, a, today)): Insight[] {
+export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(db, a, today), p: Period = period(l, l.lastComplete ?? l.current)): Insight[] {
   const out: Insight[] = []
   const add = (i: Omit<Insight, 'signature'>) => out.push({ ...i, signature: `${i.impact ?? ''}|${i.title}` })
 
-  for (const f of spendingFindings(db, l, today)) add(f)
+  for (const f of spendingFindings(db, l, today, p, a)) add(f)
   const told = new Set(out.map((i) => i.id))
   // Spending filed as planned or one-off is not a habit, so it is not something to cut back.
   const irregular = new Set(l.rows.filter((r) => r.flow === 'Spending' && !habitual(r)).map((r) => r.txnId))
@@ -142,12 +144,13 @@ export function briefing(db: DB, a: any, today: string): { title: string; lines:
   const now = of(month), before = of(prior)
   const lines: string[] = []
   if (!now.length) return { title: `Briefing for ${monthName(month)}`, lines: ['Nothing is recorded for last month yet. Add its statements under Documents.'] }
-  const income = measure(now, 'income')!, spend = measure(now, 'spending')!
-  const state = ledger(db, a, today).state
+  // The same totals Home shows: reimbursements come off spending and are not income.
+  const { state, totals } = ledger(db, a, today)
+  const { income, spending: spend } = totals(month)
   for (const m of [month, prior]) { const s = state(m); if (s.state === 'partial') lines.push(`${monthName(m)} looks incomplete (${s.why.replace(/\.$/, '')}), so treat comparisons with care.`) }
   const change = (x: number, y: number) => (!before.length ? '' : x === y ? ` (the same as ${monthName(prior)})` : ` (${x > y ? 'up' : 'down'} ${money(Math.abs(x - y))} on ${monthName(prior)})`)
-  lines.push(`Income was ${money(income)}${change(income, measure(before, 'income')!)}.`)
-  lines.push(`Spending was ${money(spend)}${change(spend, measure(before, 'spending')!)}, leaving ${money(income - spend)}.`)
+  lines.push(`Income was ${money(income)}${change(income, totals(prior).income)}.`)
+  lines.push(`Spending was ${money(spend)}${change(spend, totals(prior).spending)}, leaving ${money(income - spend)}.`)
   if (a.budget.baseline) {
     lines.push(`Spending used ${pct(Math.round((spend * 10000) / a.budget.baseline))} of baseline take-home (${money(a.budget.baseline)}).`)
     const extra = extraPay(db, month)

@@ -76,17 +76,21 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
   const previous = useRef(route)
   useEffect(() => {
     history.scrollRestoration = 'manual'
+    history.replaceState({ ...history.state, seen: true }, '')
     const f = () => {
       const next = location.hash.slice(2) || 'home', old = previous.current
       previous.current = next
-      if (pushed) { history.replaceState({ inApp: true }, ''); pushed = false }
+      // An entry already marked is one being gone back or forward to.
+      const returning = !!history.state?.seen
+      history.replaceState({ ...history.state, seen: true, inApp: pushed || !!history.state?.inApp }, '')
+      pushed = false
       const [from, to] = [pageOf(old), pageOf(next)]
       if (from !== to) scrolled.set(from, window.scrollY)
       if (to === 'home') setBack('')
       else if (from === 'home') setBack(old)
       setRoute(next)
       // Opening or closing a drawer keeps the page where it is.
-      if (from !== to) requestAnimationFrame(() => window.scrollTo(0, to === 'home' ? scrolled.get('home') ?? 0 : 0))
+      if (from !== to) requestAnimationFrame(() => window.scrollTo(0, returning || to === 'home' ? scrolled.get(to) ?? 0 : 0))
     }
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
@@ -129,6 +133,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
           <div className="row">
             {back && <a className="pill" href={`#/${back}`}>← Back to Home</a>}
             {demo && <span className="pill">Sample data</span>}
+            {analysis.a && role !== 'viewer' && page !== 'settings' && page !== 'documents' && page !== 'review' && <button className="pill add" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
             {store.undoLabel && role !== 'viewer' && <button className="pill" onClick={() => run(() => store.undo(), 'Undone')}>↶ Undo</button>}
             <a className="pill" href="#/settings">Settings</a>
           </div>
@@ -136,7 +141,6 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
         <main>
           {analysis.a ? (
             <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { if (location.hash !== `#/${r}`) { pushed = true; location.hash = `#/${r}` } } }}>
-              {role !== 'viewer' && page !== 'settings' && page !== 'documents' && page !== 'review' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
               {adding && <QuickAdd onClose={() => setAdding(false)} />}
               {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore key={query} params={params} /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} onExit={onExit} /> : <Home params={params} />}
             </AppProvider>

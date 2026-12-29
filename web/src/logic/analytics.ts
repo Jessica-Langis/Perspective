@@ -19,6 +19,12 @@ export const DIMENSIONS: [keyof Fact, string][] = [
 export function facts(db: DB, merchantOf: (d: string) => string, recurringNames: string[] = []): Fact[] {
   const rec = new Set(recurringNames.map((n) => merchantOf(n)))
   const out: Fact[] = []
+  // What a payer's money was last said to be, so one correction also covers the rest from them.
+  const told = new Map<string, string>()
+  for (const t of (list(db, 'txns') as Txn[]).filter((x) => !x.voided && x.incomeClass).sort((a, b) => a.date.localeCompare(b.date))) {
+    const key = merchantOf(t.description)
+    if (key) told.set(key, t.incomeClass!)
+  }
   for (const t of list(db, 'txns') as Txn[]) {
     if (t.voided) continue
     const money = t.postings.map((p) => db.accounts.get(p.accountId)).find((a) => a && (a.kind === 'asset' || a.kind === 'liability'))
@@ -28,13 +34,16 @@ export function facts(db: DB, merchantOf: (d: string) => string, recurringNames:
       const c = db.accounts.get(p.accountId)
       if (!c || (c.kind !== 'expense' && c.kind !== 'income')) continue
       const income = c.kind === 'income'
-      const employer = income ? list(db, 'jobs').find((j) => t.description.toLowerCase().includes(String(j.employer).toLowerCase()))?.employer : undefined
+      const job = income ? list(db, 'jobs').find((j) => t.description.toLowerCase().includes(String(j.employer).toLowerCase())) : undefined
+      const employer = job?.employer as string | undefined
       out.push({
         txnId: t.id, categoryId: p.accountId, date: t.date, month: t.date.slice(0, 7), quarter: `${t.date.slice(0, 4)} Q${Math.ceil(Number(t.date.slice(5, 7)) / 3)}`, year: t.date.slice(0, 4),
         flow: income ? 'Income' : 'Spending', category: c.name, necessity: c.necessity || (income ? 'Income' : 'Unclassified'), merchant,
         account: money?.name ?? 'None', accountType: money?.subtype || 'other', member: t.member || 'Household',
         employer: employer ?? (income ? 'Other' : 'Not income'),
-        incomeClass: income ? t.incomeClass || (employer && list(db, 'jobs').some((j) => j.employer === employer && j.supplemental) ? 'supplemental' : p.accountId === 'reimbursement' ? 'reimbursement' : 'baseline') : 'Not income',
+        // Regular pay only when something says so: the entry, a job's name, or an earlier answer for this payer.
+        incomeClass: income ? t.incomeClass || (p.accountId === 'reimbursement' ? 'reimbursement' : job ? (job.supplemental ? 'supplemental' : 'baseline')
+          : told.get(key) ?? (p.accountId === 'interest-income' ? 'other' : 'unconfirmed')) : 'Not income',
         project: (t.projectId && db.projects.get(t.projectId)?.name) || 'No project', tags: p.tags?.join(', ') || 'No tag', recurring: rec.has(key) ? 'Recurring' : 'Other',
         documented: t.docIds?.length ? 'Documented' : 'No document', amount: income ? -p.amount : p.amount, items: p.items ?? [],
       })
