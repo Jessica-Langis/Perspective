@@ -1,5 +1,6 @@
 //! Schedules, projection and safe-to-spend on synthetic records.
 
+use crate::model::Job;
 use super::*;
 use crate::{Paycheck, TaxItem};
 

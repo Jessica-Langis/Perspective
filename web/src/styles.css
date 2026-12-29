@@ -160,3 +160,7 @@ pre { white-space: pre-wrap; font-size: .78rem; overflow-wrap: anywhere; }
   .top { min-height: 0; padding-top: 1rem; }
 }
 @media (max-width: 640px) { table:not(.compare):not(.coverage) td[data-label="Amount"] { grid-column: 2; } }
+.fab { position: fixed; z-index: 6; right: 1rem; bottom: 1rem; box-shadow: 0 4px 14px rgb(0 0 0 / .3); font-weight: 600; }
+@media (max-width: 899px) { .fab { bottom: calc(4.6rem + env(safe-area-inset-bottom)); } .content { padding-bottom: 8rem; } }
+.lines li button { align-self: center; flex-shrink: 0; }
+@media (max-width: 899px) { .toast { bottom: calc(8.2rem + env(safe-area-inset-bottom)); } }

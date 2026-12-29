@@ -6,6 +6,7 @@ import { demoOps } from './data/demo.ts'
 import { toWorld } from './data/model.ts'
 import { todayText } from './data/format.ts'
 import { AppProvider } from './ui/app.tsx'
+import { QuickAdd } from './ui/quick.tsx'
 import { applyLook, loadLook, type Look } from './ui/themes.ts'
 import Home from './pages/Home.tsx'
 import Money from './pages/Money.tsx'
@@ -61,6 +62,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
   const [route, setRoute] = useState(location.hash.slice(2) || 'home')
   const [month, setMonth] = useState(todayText().slice(0, 7))
   const [toast, setToast] = useState('')
+  const [adding, setAdding] = useState(false)
   const today = todayText()
   useEffect(() => { const f = () => { setRoute(location.hash.slice(2) || 'home'); window.scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const db = store.db
@@ -109,6 +111,8 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
         <main>
           {analysis.a ? (
             <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { location.hash = `#/${r}` } }}>
+              {role !== 'viewer' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
+              {adding && <QuickAdd onClose={() => setAdding(false)} />}
               {page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} /> : <Home />}
             </AppProvider>
           ) : <p className="error">The records could not be calculated: {analysis.error}</p>}

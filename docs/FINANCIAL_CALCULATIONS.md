@@ -85,3 +85,12 @@ from blanks, so 0% rates and $0 targets are listed under "What needs attention".
 Until every job has a paystub in the tax year there is no balance. The engine's
 provisional estimate is now shown, labelled, with the amount if the unrecorded
 jobs withhold nothing.
+
+## Dated pay changes
+
+A change applies to pay dates on or after its date: expected paychecks, the cash
+forecast, the budget (once in force today) and the yearly projections. Take-home
+after a change is what you typed for it, otherwise an estimate; a paystub dated
+before the change no longer describes later pay, and a paystub dated after it
+takes over. Contribution percentages follow the job's current ones. The estimate
+is worked out with today's tax rules.

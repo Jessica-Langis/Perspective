@@ -240,16 +240,6 @@ fn due_between(cost: &PlannedCost, from: Date, to: Date) -> Option<Date> {
     next_due(cost, from).filter(|d| *d < to)
 }
 
-/// Net of the latest regular paycheck entered for the job.
-fn take_home(household: &Household, job: &Job) -> Option<i64> {
-    household
-        .paychecks
-        .iter()
-        .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
-        .max_by(|a, b| a.pay_date.cmp(&b.pay_date))
-        .map(|p| p.take_home())
-        .or(job.take_home_per_pay)
-}
 
 /// Supplemental jobs in an average month. None of it is baseline income.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -267,14 +257,14 @@ pub fn supplemental_pay(household: &Household, today: Date) -> SupplementalPay {
             .as_deref()
             .and_then(Date::parse)
             .is_some_and(|end| end < today);
-        let latest = household
+        let gross = household
             .paychecks
             .iter()
             .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
-            .max_by(|a, b| a.pay_date.cmp(&b.pay_date));
-        let pay = latest
-            .map(|p| (p.gross, p.take_home()))
-            .or_else(|| job.take_home_per_pay.map(|net| (job.gross_per_pay, net)));
+            .max_by(|a, b| a.pay_date.cmp(&b.pay_date))
+            .filter(|p| job.change_on(today).is_none_or(|c| p.pay_date >= c.from))
+            .map_or_else(|| job.gross_on(today), |p| p.gross);
+        let pay = household.take_home_on(job, today).map(|net| (gross, net));
         if let Some((gross, net)) = pay.filter(|_| !ended) {
             out.gross += gross * pays_per_year(job.frequency) / 12;
             out.take_home += net * pays_per_year(job.frequency) / 12;
@@ -419,7 +409,7 @@ pub fn budget(input: &Inputs) -> Option<Budget> {
         .collect();
     let mut complete = !base_jobs.is_empty();
     for job in &base_jobs {
-        match take_home(household, job) {
+        match household.take_home_on(job, input.today) {
             Some(net) => {
                 let per_year = pays_per_year(job.frequency);
                 out.sources.push(Source {
@@ -561,7 +551,7 @@ pub fn budget(input: &Inputs) -> Option<Budget> {
         let take: i64 = base_jobs
             .iter()
             .filter(|j| !pay_dates(j, date, date).is_empty())
-            .filter_map(|j| take_home(household, j))
+            .filter_map(|j| household.take_home_on(j, date))
             .sum();
         let days = next.0 - date.0;
         let everyday = out.target_total * 12 * days / 365;

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../ui/app.tsx'
+import { Checklist } from '../ui/setup.tsx'
 import { Card, Stat, Empty, Bars } from '../ui/kit.tsx'
 import { money, pct, addDays, monthName } from '../data/format.ts'
 import { briefing, buildInsights, safeId, visible, type Insight } from '../logic/insights.ts'
@@ -46,6 +47,7 @@ export default function Home() {
   const spent = a.spending.spendingTotal
   return (
     <>
+      <Checklist />
       <div className="stats hero">
         <Stat label={`Safe to spend until ${a.cash.safe.until || 'next pay'}`} value={a.cash.everydayKnown ? money(a.cash.safe.amount) : 'Unknown'} tone={a.cash.safe.amount < 0 ? 'bad' : undefined} note={a.cash.everydayKnown ? 'After bills, reserves and your cash floor' : 'Import transactions or set budget targets'} />
         <Stat label="Net worth" value={money(a.wealth.totals.net)} note={`Debts ${money(a.plan.totalDebt)}`} />

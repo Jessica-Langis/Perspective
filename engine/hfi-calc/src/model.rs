@@ -37,6 +37,9 @@ pub struct PayChange {
     pub gross_per_pay: i64,
     pub traditional_bp: u32,
     pub roth_bp: u32,
+    /// Take-home after the change: typed by the owner, or estimated.
+    pub take_home_per_pay: Option<i64>,
+    pub take_home_estimated: bool,
 }
 
 /// Share of employer money owned after this many full years of service.
@@ -385,6 +388,31 @@ fn date(value: &str) -> Check {
         .ok_or("Dates must be real dates written YYYY-MM-DD")
 }
 
+impl Household {
+    /// Take-home for the pay on a date. A paystub from before a raise no longer
+    /// describes pay after it.
+    pub fn take_home_on(&self, job: &Job, date: Date) -> Option<i64> {
+        let text = date.text();
+        let stubs = || {
+            self.paychecks
+                .iter()
+                .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
+        };
+        if let Some(exact) = stubs().find(|p| p.pay_date == text) {
+            return Some(exact.take_home());
+        }
+        let latest = stubs().max_by(|a, b| a.pay_date.cmp(&b.pay_date));
+        if let Some(change) = job.change_on(date) {
+            if latest.is_none_or(|p| p.pay_date < change.from) {
+                if let Some(net) = change.take_home_per_pay {
+                    return Some(net);
+                }
+            }
+        }
+        latest.map(|p| p.take_home()).or(job.take_home_per_pay)
+    }
+}
+
 impl Person {
     pub fn validate(&self) -> Check {
         name(&self.name)?;
@@ -400,6 +428,20 @@ impl Person {
 }
 
 impl Job {
+    /// The latest raise or election in force on a date.
+    pub fn change_on(&self, date: Date) -> Option<&PayChange> {
+        self.changes
+            .iter()
+            .filter_map(|c| Date::parse(&c.from).map(|d| (d, c)))
+            .filter(|(from, _)| *from <= date)
+            .max_by_key(|(from, _)| *from)
+            .map(|(_, c)| c)
+    }
+
+    pub fn gross_on(&self, date: Date) -> i64 {
+        self.change_on(date).map_or(self.gross_per_pay, |c| c.gross_per_pay)
+    }
+
     pub fn validate(&self) -> Check {
         name(&self.employer)?;
         date(&self.first_pay_date)?;
@@ -440,7 +482,7 @@ impl Job {
         }
         for change in &self.changes {
             date(&change.from)?;
-            money(&[change.gross_per_pay])?;
+            money(&[change.gross_per_pay, change.take_home_per_pay.unwrap_or(0)])?;
             if change.traditional_bp + change.roth_bp + self.after_tax_bp > 10_000 {
                 return Err("Contribution percentages cannot exceed 100%");
             }

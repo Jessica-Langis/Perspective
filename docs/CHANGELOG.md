@@ -1,5 +1,13 @@
 # Changelog
 
+## 28 December 2026, later
+
+- Add pay in three steps, showing take-home by paycheck, week, month and year
+  before saving, and which months have an extra deposit.
+- Dated pay changes: earlier paychecks keep the earlier pay.
+- Quick add on every page, filling category and account from the last time.
+- A first-run checklist on Home.
+
 ## 28 December 2026
 
 - Sample data is no longer offered on the published site, and `#demo` no longer opens it.

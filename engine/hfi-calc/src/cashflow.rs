@@ -7,7 +7,7 @@
 
 use crate::budget::{Obligation, PlannedCost, SafeToSpend, Target};
 use crate::date::{days_in, Date};
-use crate::model::{Household, Job, PayKind};
+use crate::model::Household;
 use crate::schedule::pay_dates;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -405,18 +405,6 @@ pub struct Forecast {
     pub notes: Vec<String>,
 }
 
-fn take_home(data: &Household, job: &Job, date: Date) -> Option<i64> {
-    let text = date.text();
-    let mine = data.paychecks.iter().filter(|p| p.job_id == job.id);
-    mine.clone()
-        .find(|p| p.pay_date == text && p.kind == PayKind::Regular)
-        .or_else(|| {
-            mine.filter(|p| p.kind == PayKind::Regular)
-                .max_by(|a, b| a.pay_date.cmp(&b.pay_date))
-        })
-        .map(|p| p.take_home())
-        .or(job.take_home_per_pay)
-}
 
 /// Scheduled income that is a job's pay entered a second time. The pay dates
 /// and amount must agree, or the name must carry the employer and the amount be
@@ -428,7 +416,7 @@ fn pay_twice(input: &Inputs<'_>, end: Date) -> Vec<Duplicate> {
     for s in input.schedules.iter().filter(|s| s.kind == ScheduleKind::Income && !s.separate) {
         let due = occurrences(s, Date(today.0 + 1), end);
         let found = input.household.jobs.iter().find(|job| {
-            let Some(net) = take_home(input.household, job, today) else {
+            let Some(net) = input.household.take_home_on(job, today) else {
                 return false;
             };
             let pays = pay_dates(job, Date(today.0 - 3), Date(end.0 + 3));
@@ -755,7 +743,7 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
         if dates.is_empty() {
             continue;
         }
-        if take_home(input.household, job, today).is_none() {
+        if input.household.take_home_on(job, today).is_none() {
             result.notes.push(format!(
                 "Pay from {} is left out: enter a regular paycheck so take-home is known.",
                 job.employer
@@ -763,7 +751,7 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
             continue;
         }
         for date in dates {
-            if let Some(net) = take_home(input.household, job, date) {
+            if let Some(net) = input.household.take_home_on(job, date) {
                 // Supplemental income is never counted on.
                 single(
                     date,

@@ -289,6 +289,8 @@ fn year_household(base: &Household, year: i64, rules_year: i64, changes: &[&Chan
         }
         events.sort_by(|a, b| a.0.cmp(&b.0));
         let mut terms = PayChange {
+                take_home_per_pay: None,
+                take_home_estimated: false,
             from: String::new(),
             gross_per_pay: job.gross_per_pay,
             traditional_bp: job.traditional_bp,
@@ -314,6 +316,8 @@ fn year_household(base: &Household, year: i64, rules_year: i64, changes: &[&Chan
             } else if let Some(day) = Date::parse(&date).filter(|d| *d <= last_day) {
                 if let Some(day) = moved(day, shift) {
                     within.push(PayChange {
+                        take_home_per_pay: None,
+                        take_home_estimated: false,
                         from: day.text(),
                         ..terms.clone()
                     });

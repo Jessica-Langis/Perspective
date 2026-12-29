@@ -3,7 +3,7 @@
 | Check | Result |
 |---|---|
 | `cargo test --release` | hfi-calc 98 passed, 1 ignored; hfi-ledger 16 passed; facade 1 passed |
-| `npm test` | 69 passed, including 16 for the December 2026 audit faults |
+| `npm test` | 81 passed, including the December 2026 audit faults and phase 2 |
 | `tsc --noEmit`, `npm run build` | pass |
 | `npm run check:public` | pass (15 text files) |
 | `npm audit` | 0 known vulnerabilities |

@@ -126,9 +126,35 @@ export function fromText(f: Field, s: string) {
   return s.trim()
 }
 
+export const toTextAll = (fields: Field[], value: any): Record<string, any> =>
+  Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? !!value?.[f.k] : toText(f, value?.[f.k]) || (f.type === 'select' ? f.options?.[0]?.[0] ?? '' : '')]))
+
+/** What was typed, as stored values. A hidden field is never asked for. */
+export const readAll = (fields: Field[], text: Record<string, any>): Record<string, any> =>
+  Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f.show && !f.show(text) ? { ...f, zero: true } : f, text[f.k])]))
+
+export function Inputs({ fields, text, setText, before }: { fields: Field[]; text: Record<string, any>; setText: (t: Record<string, any>) => void; before?: (k: string) => ReactNode }) {
+  return (
+    <>
+      {fields.filter((f) => !f.show || f.show(text)).map((f) => (
+        <Fragment key={f.k}>
+        {before?.(f.k)}
+        <label className={f.type === 'check' ? 'check' : ''}>
+          <span>{f.label}</span>
+          {f.type === 'select' ? <select value={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.value })}>{f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            : f.type === 'check' ? <input type="checkbox" checked={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.checked })} />
+              : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={numeric(f) ? 'decimal' : undefined}
+                value={text[f.k]} required={!f.optional && !numeric(f)} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
+          {f.hint && <small>{f.hint}</small>}
+        </label>
+        </Fragment>))}
+    </>
+  )
+}
+
 /** A form from field descriptions. Money is typed in dollars and kept in cents. */
 export function Form({ fields, value, onSave, onDelete, submit = 'Save', preview, previewBefore, children }: { fields: Field[]; value: any; onSave: (v: any) => void | Promise<void>; onDelete?: () => void | Promise<void>; submit?: string; preview?: (text: any) => ReactNode; previewBefore?: string; children?: ReactNode }) {
-  const [text, setText] = useState<Record<string, any>>(() => Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? !!value?.[f.k] : toText(f, value?.[f.k]) || (f.type === 'select' ? f.options?.[0]?.[0] ?? '' : '')])))
+  const [text, setText] = useState<Record<string, any>>(() => toTextAll(fields, value))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const act = async (fn: () => void | Promise<void>) => {
@@ -136,19 +162,8 @@ export function Form({ fields, value, onSave, onDelete, submit = 'Save', preview
     try { await fn() } catch (e: any) { setError(e.message) } finally { setBusy(false) }
   }
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f.show && !f.show(text) ? { ...f, zero: true } : f, text[f.k])])) }); form.removeAttribute('data-dirty') }) }}>
-      {fields.filter((f) => !f.show || f.show(text)).map((f) => (
-        <Fragment key={f.k}>
-        {preview && f.k === previewBefore && <div className="wide-row">{preview(text)}</div>}
-        <label className={f.type === 'check' ? 'check' : ''}>
-          <span>{f.label}</span>
-          {f.type === 'select' ? <select value={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.value })}>{f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-            : f.type === 'check' ? <input type="checkbox" checked={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.checked })} />
-              : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int' ? 'decimal' : undefined}
-                value={text[f.k]} required={!f.optional && !numeric(f)} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
-          {f.hint && <small>{f.hint}</small>}
-        </label>
-        </Fragment>))}
+    <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...readAll(fields, text) }); form.removeAttribute('data-dirty') }) }}>
+      <Inputs fields={fields} text={text} setText={setText} before={(k) => preview && k === previewBefore && <div className="wide-row">{preview(text)}</div>} />
       {children}
       {preview && !previewBefore && <div className="wide-row">{preview(text)}</div>}
       {error && <p className="error" role="alert">{error}</p>}

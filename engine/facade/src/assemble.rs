@@ -799,6 +799,26 @@ pub fn expect_pay(w: &mut World) {
             job.take_home_per_pay = job.take_home_per_pay.filter(|n| *n > 0);
         }
     }
+    // The same for pay after each dated change.
+    let mut after = Vec::new();
+    for (j, job) in w.household.jobs.iter().enumerate() {
+        for (k, change) in job.changes.iter().enumerate() {
+            if change.take_home_per_pay.is_some_and(|n| n > 0) {
+                continue;
+            }
+            let mut house = w.household.clone();
+            let terms = &mut house.jobs[j];
+            terms.gross_per_pay = change.gross_per_pay;
+            terms.traditional_bp = change.traditional_bp;
+            terms.roth_bp = change.roth_bp;
+            after.push((j, k, hfi_calc::estimate::take_home(&house, &house.jobs[j], &pack, today)));
+        }
+    }
+    for (j, k, net) in after {
+        let change = &mut w.household.jobs[j].changes[k];
+        change.take_home_per_pay = net;
+        change.take_home_estimated = net.is_some();
+    }
 }
 
 #[derive(Serialize)]
@@ -822,25 +842,29 @@ fn expected_pay(household: &Household, today: Date) -> Vec<ExpectedPay> {
             .iter()
             .filter(|p| p.job_id == job.id && p.kind == PayKind::Regular)
             .max_by(|a, b| a.pay_date.cmp(&b.pay_date));
-        let (net, source) = match (latest, job.take_home_per_pay) {
-            (Some(check), _) => (check.take_home(), "paystub"),
-            (None, Some(net)) => (net, if job.take_home_estimated { "estimate" } else { "yours" }),
-            (None, None) => continue,
-        };
-        out.extend(
-            pay_dates(job, today, Date(today.0 + 92))
-                .into_iter()
-                .map(|d| d.text())
-                .filter(|d| !household.paychecks.iter().any(|p| p.job_id == job.id && p.pay_date == *d))
-                .map(|date| ExpectedPay {
-                    date,
-                    job_id: job.id.clone(),
-                    employer: job.employer.clone(),
-                    gross: job.gross_per_pay,
-                    take_home: net,
-                    source,
-                }),
-        );
+        for day in pay_dates(job, today, Date(today.0 + 92)) {
+            let date = day.text();
+            if household.paychecks.iter().any(|p| p.job_id == job.id && p.pay_date == date) {
+                continue;
+            }
+            let Some(net) = household.take_home_on(job, day) else { continue };
+            let changed = job.change_on(day).filter(|c| latest.is_none_or(|p| p.pay_date < c.from));
+            let source = match changed {
+                Some(c) if c.take_home_estimated => "estimate",
+                Some(_) => "yours",
+                None if latest.is_some() => "paystub",
+                None if job.take_home_estimated => "estimate",
+                None => "yours",
+            };
+            out.push(ExpectedPay {
+                date,
+                job_id: job.id.clone(),
+                employer: job.employer.clone(),
+                gross: job.gross_on(day),
+                take_home: net,
+                source,
+            });
+        }
     }
     out.sort_by(|a, b| (&a.date, &a.employer).cmp(&(&b.date, &b.employer)));
     out

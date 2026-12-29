@@ -187,6 +187,8 @@ fn pay_changes_and_vesting() {
         .total_tax
         .expect("figure");
     data.jobs[0].changes = vec![crate::PayChange {
+        take_home_per_pay: None,
+        take_home_estimated: false,
         from: "2027-07-01".into(),
         gross_per_pay: 500_000,
         ..Default::default()

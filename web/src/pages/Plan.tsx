@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
-import { PayPreview } from '../ui/pay.tsx'
+import { Jobs } from '../ui/calculator.tsx'
 import { Waterfall } from '../ui/monthly.tsx'
-import { annualGross, perPeriod } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, type Field } from '../ui/kit.tsx'
 import { money, pct } from '../data/format.ts'
@@ -11,7 +10,6 @@ import { engine } from '../engine.ts'
 import { toWorld } from '../data/model.ts'
 
 const STRATEGY: Record<string, string> = { avalanche: 'Highest rate first', snowball: 'Smallest balance first', cashFlow: 'Free up payments first', hybrid: 'Small balances, then highest rate' }
-const frequencies: [string, string][] = [['biweekly', 'Every two weeks'], ['semimonthly', 'Twice a month'], ['weekly', 'Weekly'], ['monthly', 'Monthly']]
 
 function Goals() {
   const { db, a } = useApp()
@@ -119,19 +117,7 @@ function PayTax() {
       <Records title="People" collection="people" rows={list(db, 'people')} fresh={() => ({ hsaCoverage: 'none', hsaMonths: null, traditionalIra: 0, rothIra: 0 })}
         columns={[{ head: 'Name', cell: (r) => r.name }, { head: 'Born', cell: (r) => r.birthYear }]}
         fields={[{ k: 'name', label: 'First name or alias' }, { k: 'birthYear', label: 'Birth year', type: 'int' }, { k: 'hsaCoverage', label: 'HSA coverage', type: 'select', options: [['none', 'None'], ['selfOnly', 'Self only'], ['family', 'Family']] }, { k: 'hsaMonths', label: 'Months eligible this year', type: 'int', optional: true }, { k: 'traditionalIra', label: 'Traditional IRA this year', type: 'money', zero: true }, { k: 'rothIra', label: 'Roth IRA this year', type: 'money', zero: true }]} />
-      <Records title="Jobs" collection="jobs" rows={list(db, 'jobs')} fresh={() => ({ frequency: 'biweekly', plan: 'none', matchTiers: [], changes: [], vesting: [], trueUp: 'unknown', relation: 'unknown', fundsTaxReserve: true, supplemental: false })}
-        preview={(text) => <PayPreview text={text} />} previewBefore="plan"
-        prepare={(v) => {
-          const annual = annualGross(v)
-          if (annual === null) throw new Error(v.payBasis === 'hourly' ? 'Enter the hourly rate, hours a week and paid weeks (up to 52).' : 'Enter the pay amount.')
-          return { ...v, grossPerPay: v.payBasis === 'paycheck' ? v.grossPerPay : perPeriod(annual, v.frequency), endDate: v.endDate || null, matchTiers: [v.m1up ? { rateBp: v.m1rate, upToBp: v.m1up } : null, v.m2up ? { rateBp: v.m2rate, upToBp: v.m2up } : null].filter(Boolean) }
-        }}
-        columns={[{ head: 'Employer', cell: (r) => <>{r.employer}{r.supplemental && <span className="tag">Supplemental</span>}{r.endDate && <span className="muted"> ends {r.endDate}</span>}</> }, { head: 'Who', cell: (r) => db.people.get(r.personId)?.name }, { head: 'Gross per pay', num: true, cell: (r) => money(r.grossPerPay, true) }, { head: 'A year', num: true, cell: (r) => money(annualGross(r.payBasis ? r : { ...r, payBasis: 'paycheck' })) }]}
-        fields={(r) => { Object.assign(r, { m1rate: r.matchTiers?.[0]?.rateBp, m1up: r.matchTiers?.[0]?.upToBp, m2rate: r.matchTiers?.[1]?.rateBp, m2up: r.matchTiers?.[1]?.upToBp, payBasis: r.payBasis ?? (r.grossPerPay ? 'paycheck' : 'salary'), hoursPerWeek: r.hoursPerWeek ?? 40, paidWeeks: r.paidWeeks ?? 52 }); return [
-          { k: 'employer', label: 'Employer (alias is fine)' }, { k: 'personId', label: 'Who', type: 'select', options: people }, { k: 'supplemental', label: 'Supplemental job (not part of baseline)', type: 'check' }, { k: 'frequency', label: 'Paid', type: 'select', options: frequencies }, { k: 'firstPayDate', label: 'A first pay date this year', type: 'date' }, { k: 'secondDay', label: 'Second pay day (twice monthly)', type: 'int', optional: true, show: (v) => v.frequency === 'semimonthly' }, { k: 'endDate', label: 'Employment ends', type: 'date', optional: true }, { k: 'payBasis', label: 'I know my pay as', type: 'select', options: [['salary', 'Annual salary'], ['hourly', 'Hourly rate'], ['paycheck', 'Amount per paycheck']] }, { k: 'annualSalary', label: 'Annual salary', type: 'money', optional: true, show: (v) => v.payBasis === 'salary' }, { k: 'hourlyRate', label: 'Hourly rate', type: 'money', optional: true, show: (v) => v.payBasis === 'hourly' }, { k: 'hoursPerWeek', label: 'Hours a week', type: 'number', optional: true, show: (v) => v.payBasis === 'hourly' }, { k: 'paidWeeks', label: 'Paid weeks a year', type: 'number', optional: true, show: (v) => v.payBasis === 'hourly' }, { k: 'grossPerPay', label: 'Gross per paycheck', type: 'money', optional: true, show: (v) => v.payBasis === 'paycheck' },
-          { k: 'takeHomePerPay', label: 'Take-home per paycheck, if you know it', type: 'money', optional: true, hint: 'Leave blank and it is estimated from your pay.' },
-          { k: 'plan', label: 'Retirement plan', type: 'select', options: [['none', 'None'], ['k401', '401(k)'], ['b403', '403(b)'], ['other', 'Other']] }, { k: 'traditionalBp', label: 'Traditional contribution %', type: 'percent', zero: true }, { k: 'rothBp', label: 'Roth contribution %', type: 'percent', zero: true }, { k: 'm1rate', label: 'Match: employer adds %', type: 'percent', zero: true }, { k: 'm1up', label: '…on the first % of pay', type: 'percent', zero: true }, { k: 'm2rate', label: 'Second tier %', type: 'percent', zero: true }, { k: 'm2up', label: '…up to % of pay', type: 'percent', zero: true },
-          { k: 'relation', label: 'Related to another employer?', type: 'select', options: [['unknown', 'Unknown'], ['unrelated', 'No'], ['related', 'Yes']] }, { k: 'trueUp', label: 'Year-end match true-up?', type: 'select', options: [['unknown', 'Unknown'], ['yes', 'Yes'], ['no', 'No']] }, { k: 'stopsAtLimit', label: 'Payroll stops at the annual limit', type: 'check' }, { k: 'fundsTaxReserve', label: 'Its pay funds the tax reserve', type: 'check' }, { k: 'hsaPerPay', label: 'HSA per pay', type: 'money', zero: true }, { k: 'healthFsaPerPay', label: 'Health FSA per pay', type: 'money', zero: true }, { k: 'dependentCarePerPay', label: 'Dependent care per pay', type: 'money', zero: true }] }} />
+      <Jobs />
       <Card title="Expected paychecks, from your jobs">
         <Table rows={a.expectedPay} keyOf={(e: any) => e.jobId + e.date} page={8} empty="Add a job with its pay and first pay date."
           columns={[{ head: 'Date', cell: (e: any) => e.date }, { head: 'Job', cell: (e: any) => e.employer }, { head: 'Gross', num: true, cell: (e: any) => money(e.gross, true) }, { head: 'Take-home', num: true, cell: (e: any) => <>{money(e.takeHome, true)}{e.source === 'estimate' && <span className="muted"> (estimate)</span>}</> }]} />

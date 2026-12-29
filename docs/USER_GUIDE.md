@@ -31,3 +31,21 @@ On a phone, use the browser menu → Add to Home screen.
   again before saving.
 - **Left from regular pay** and **Free to direct** mean the same everywhere; open
   "How this is worked out" to see the parts.
+
+## Adding pay
+
+Money → Income (or Plan → Pay and taxes) → **Add pay**. Step 1 is enough to
+save. Enter a salary, an hourly rate or a paycheck amount and the take-home
+appears as you type. Step 2 holds start and end dates and raises ("From this
+date the rate is..."). Step 3 holds retirement and benefits. Press a job to
+change it.
+
+## Quick add
+
+**+ Add** is on every page: amount, who was paid, Save. Category and account are
+copied from the last time and shown, so change them if the guess is wrong.
+
+## Getting set up
+
+Home lists the five things still to enter and ticks them off. **Hide** puts the
+list away.

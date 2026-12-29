@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { MonthlyPreview } from '../ui/pay.tsx'
 import { Waterfall } from '../ui/monthly.tsx'
+import { Jobs } from '../ui/calculator.tsx'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, type Field } from '../ui/kit.tsx'
@@ -272,6 +273,8 @@ function Income() {
   const months = new Map<string, number>()
   for (const l of a.spending.income) months.set(l.name, l.total)
   return (
+    <>
+    <Jobs />
     <Card title="Where income came from this month">
       <Bars items={[...months].map(([key, value]) => ({ key, value }))} />
       <div className="stats">
@@ -279,8 +282,9 @@ function Income() {
         <Stat label="Supplemental this month" value={money(a.budget.supplemental)} />
         <Stat label="Kept after tax, monthly" value={a.plan.supplemental ? money(a.plan.supplemental.monthly) : '—'} note={a.plan.supplemental ? `${(a.plan.supplemental.retentionBp / 100).toFixed(0)}% of gross` : 'No supplemental job recorded'} />
       </div>
-      <p className="muted">Jobs, paychecks and taxes are under Plan.</p>
+      <p className="muted">Paychecks and taxes are under Plan.</p>
     </Card>
+    </>
   )
 }
 
