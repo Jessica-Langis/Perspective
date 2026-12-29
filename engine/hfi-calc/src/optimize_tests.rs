@@ -173,6 +173,7 @@ fn input_for<'a>(world: &'a World, settings: &'a OptimizeSettings) -> Input<'a> 
             supplemental_share_bp: 10_000,
             category_spend: &world.spend,
             one_off: &world.one_off,
+            set_aside_paid: &[],
             monthly_items: &world.items,
             invested: Invested {
                 brokerage: 2_000_000,

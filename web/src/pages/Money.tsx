@@ -5,6 +5,7 @@ import { Jobs } from '../ui/calculator.tsx'
 import { SpendingButton } from '../ui/spending.tsx'
 import { BillButton, billFields, EVERY } from '../ui/bills.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
+import { valuedBalance } from '../logic/balances.ts'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, Fold, type Field } from '../ui/kit.tsx'
@@ -162,13 +163,17 @@ function Transactions({ ids }: { ids: string[] }) {
 function Accounts() {
   const { db, a, store, today } = useApp()
   const rows = list(db, 'accounts').filter((x) => x.kind === 'asset' || x.kind === 'liability')
+  // A valuation or statement balance stands in for the entries here as it does under Wealth.
+  const valued = (id: string) => valuedBalance(a, id)
+  const shown = (id: string): number => valued(id)?.value ?? a.balances[id]
   const types: [string, string][] = [['checking', 'Checking'], ['savings', 'Savings'], ['creditCard', 'Credit card'], ['loan', 'Loan or mortgage'], ['retirement', 'Retirement'], ['investment', 'Investment'], ['cash', 'Cash'], ['other', 'Other']]
   return (
     <>
       <Records title="Accounts" aside={<BalancesButton className="quiet" />} collection="accounts" rows={rows} fresh={() => ({ subtype: 'checking', necessity: '', closed: false })}
         prepare={(v) => ({ ...v, kind: v.subtype === 'creditCard' || v.subtype === 'loan' ? 'liability' : 'asset' })}
         columns={[{ head: 'Name', cell: (r) => <>{r.name}{r.closed && <span className="muted"> (archived)</span>}</>, sort: (r) => r.name }, { head: 'Type', cell: (r) => types.find((t) => t[0] === r.subtype)?.[1] ?? r.subtype },
-          { head: 'Balance', num: true, cell: (r) => money(a.balances[r.id], true), sort: (r) => a.balances[r.id] }]}
+          { head: 'Balance', num: true, sort: (r) => shown(r.id),
+            cell: (r) => <>{money(shown(r.id), true)}{valued(r.id) && <small className="muted" style={{ display: 'block', whiteSpace: 'normal' }}>as of {dateText(valued(r.id)!.asOf)}{shown(r.id) !== a.balances[r.id] && `; entries ${money(a.balances[r.id], true)}`}</small>}</> }]}
         fields={(r) => [{ k: 'name', label: 'Nickname', hint: 'Do not enter account numbers' }, { k: 'subtype', label: 'Type', type: 'select', options: types }, ...(store.db.accounts.has(r.id) ? [{ k: 'closed', label: 'Archived', type: 'check' as const }] : [])]} />
       <Card title="Opening balance">
         <p className="muted">Enter 0 to remove one. Enter what an account held on a date before your first import. For a card or loan, enter what you owe; no minus sign is needed.</p>

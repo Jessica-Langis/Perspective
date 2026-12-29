@@ -65,6 +65,7 @@ fn with_base<T>(run: impl FnOnce(&Base<'_>) -> T) -> T {
         supplemental_share_bp: 8_000,
         category_spend: &spend,
         one_off: &one_off,
+        set_aside_paid: &[],
         monthly_items: &items,
         invested: Invested::default(),
         assumptions: Assumptions::default(),

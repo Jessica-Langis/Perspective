@@ -70,3 +70,9 @@ export const differences = (db: DB) => Object.entries(checks(db)).flatMap(([id, 
   const difference = c.balance - ledgerOn(db, id, c.date)
   return account && !account.closed && Math.abs(difference) > TOLERANCE ? [{ id, name: account.name as string, date: c.date, difference }] : []
 })
+
+/** An account's valuation or statement balance, signed like its entries (owed is negative). */
+export function valuedBalance(a: any, id: string): { value: number; asOf: string } | null {
+  const line = a.wealth.lines.find((l: any) => l.id === id && l.fromStatement)
+  return line ? { value: line.group === 'debt' ? -line.value : line.value, asOf: line.asOf } : null
+}

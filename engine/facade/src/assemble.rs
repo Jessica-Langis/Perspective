@@ -326,6 +326,10 @@ struct Monthly {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Plan {
+    #[serde(skip)]
+    costs: Vec<(String, String, i64)>,
+    #[serde(skip)]
+    set_aside_paid: Vec<(String, i64)>,
     debts: Vec<DebtRow>,
     total_debt: i64,
     tax_reserve: i64,
@@ -422,6 +426,11 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
     let entered: i64 = household.tax_items.iter().map(|t| (t.amount - t.paid).max(0)).sum();
     let reserve = household.preferences.tax_reserve;
     let owed = projection.still_owed();
+    let (costs, set_aside_paid) = costs_ahead(w, today, reserve, owed.map_or(0, |(b, _)| b));
+    if entered > 0 {
+        notes.push("Tax bills you entered are paid on their due dates, from the tax reserve first.".into());
+    }
+    let flows = monthly_flows(today, &costs);
     match owed {
         Some((_, true)) => notes.push("Tax funding rests on a provisional forecast: enter a paycheck for every job.".into()),
         None => notes.push("Tax cannot be forecast, so nothing is set aside for it: see the tax forecast.".into()),
@@ -517,14 +526,15 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
         let mut out = simulate(&Run {
             debts: &planned_debts,
             goals: buckets,
-            extra: extra - short,
+            // What is set to be invested is not also spent on debts or savings.
+            extra: extra - short - invest,
             first_month_less: feasibility.floor_gap.min(extra),
             strategy,
             savings_share_bp: share_with_supplemental(share),
             quick_win_limit: settings.quick_win_limit,
             rollover,
             today,
-            flows: &[],
+            flows: &flows,
             opening: 0,
             draw_savings: false,
         });
@@ -600,6 +610,8 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
         total_debt: debts.iter().map(|d| d.owed).sum(),
         debts,
         tax_reserve: reserve,
+        costs,
+        set_aside_paid,
         feasibility,
         spending_known,
         tax_funding_alone,
@@ -616,6 +628,55 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
         backing,
         notes,
     }
+}
+
+/// One-off costs still ahead as (id, date, amount): planned costs and unpaid
+/// tax bills. A tax reserve not needed for forecast tax beyond those bills pays
+/// them first; that part is returned as (date, amount).
+fn costs_ahead(w: &World, today: Date, reserve: i64, forecast: i64) -> (Vec<(String, String, i64)>, Vec<(String, i64)>) {
+    let mut costs: Vec<(String, String, i64)> = w
+        .planned
+        .iter()
+        .filter(|p| !p.yearly && Date::parse(&p.due_date).is_some_and(|d| d >= today))
+        .map(|p| (p.id.clone(), p.due_date.clone(), p.amount))
+        .collect();
+    let mut bills: Vec<(&str, Date, i64)> = w
+        .household
+        .tax_items
+        .iter()
+        // An overdue bill is still to be paid: it falls due today.
+        .filter_map(|t| Date::parse(&t.due_date).map(|d| (t.id.as_str(), Date(d.0.max(today.0)), t.amount - t.paid)))
+        .filter(|b| b.2 > 0)
+        .collect();
+    bills.sort_by_key(|b| b.1.0);
+    let entered: i64 = bills.iter().map(|b| b.2).sum();
+    let mut spare_reserve = (reserve - (forecast - entered).max(0)).max(0);
+    let mut set_aside = Vec::new();
+    for (id, date, unpaid) in bills {
+        let held = spare_reserve.min(unpaid);
+        spare_reserve -= held;
+        if held > 0 {
+            set_aside.push((date.text(), held));
+        }
+        if unpaid > held {
+            costs.push((id.to_string(), date.text(), unpaid - held));
+        }
+    }
+    (costs, set_aside)
+}
+
+/// Those costs as a change to each projected month; this month falls in the first.
+fn monthly_flows(today: Date, costs: &[(String, String, i64)]) -> Vec<i64> {
+    let (y, m, _) = today.parts();
+    let mut flows: Vec<i64> = Vec::new();
+    for (_, date, amount) in costs {
+        let Some(date) = Date::parse(date) else { continue };
+        let (year, month, _) = date.parts();
+        let n = ((year - y) * 12 + i64::from(month) - i64::from(m)).clamp(1, 600) as usize;
+        flows.resize(flows.len().max(n), 0);
+        flows[n - 1] -= amount;
+    }
+    flows
 }
 
 /// A card cleared each statement is spending, not revolving debt.
@@ -712,12 +773,6 @@ fn with_base<T>(
         replaceable.push(Named { id: s.id.clone(), name: format!("Bill: {}", s.name) });
         monthly_items.insert(s.id.clone(), monthly(s));
     }
-    let one_off: Vec<(String, String, i64)> = w
-        .planned
-        .iter()
-        .filter(|p| !p.yearly)
-        .map(|p| (p.id.clone(), p.due_date.clone(), p.amount))
-        .collect();
     let unknown_debts: Vec<String> =
         plan.debts.iter().filter(|d| d.terms.is_none()).map(|d| d.name.clone()).collect();
     let settings = &w.plan_settings;
@@ -727,6 +782,18 @@ fn with_base<T>(
         .find(|b| b.account == "Checking and cash")
         .map_or(0, |b| b.balance - b.claimed - budget.safe.floor - w.budget_settings.other_reserved)
         .max(0);
+    // Savings accounts count too, less what goals and the reserve hold in them.
+    let saved: i64 = w
+        .accounts
+        .iter()
+        .filter(|a| a.kind == Kind::Asset && a.subtype == "savings")
+        .map(|a| {
+            let held = report.lines.iter().find(|l| l.id == a.id && l.group != "debt").map_or(0, |l| l.value);
+            let claimed: i64 = w.buckets.iter().filter(|b| b.account_id == a.id).map(|b| b.allocated).sum::<i64>()
+                + if w.cash_settings.tax_reserve_account == a.id { plan.tax_reserve } else { 0 };
+            (held - claimed).max(0)
+        })
+        .sum();
     let base = Base {
         invested: invested_now(report),
         assumptions: w.assumptions,
@@ -740,7 +807,7 @@ fn with_base<T>(
         strategy: settings.strategy,
         savings_share_bp: plan.effective_share_bp,
         quick_win_limit: settings.quick_win_limit,
-        opening,
+        opening: opening + saved,
         baseline: budget.baseline.unwrap_or(0),
         spending: plan.feasibility.spending,
         minimums: plan.feasibility.minimums,
@@ -758,7 +825,8 @@ fn with_base<T>(
             0
         },
         category_spend: &category_spend,
-        one_off: &one_off,
+        one_off: &plan.costs,
+        set_aside_paid: &plan.set_aside_paid,
         monthly_items: &monthly_items,
     };
     run(&base, replaceable, names)

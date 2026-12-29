@@ -180,6 +180,9 @@ pub struct Base<'a> {
     pub category_spend: &'a BTreeMap<String, i64>,
     /// One-off planned costs: (id, date, amount).
     pub one_off: &'a [(String, String, i64)],
+    /// Money already set aside that will be paid away: (date, amount). It is
+    /// not part of savings, so it leaves net worth only.
+    pub set_aside_paid: &'a [(String, i64)],
     /// What an id already costs in an average month (yearly costs and bills).
     pub monthly_items: &'a BTreeMap<String, i64>,
     /// Investments and assets today, the rates assumed, and net worth in all.
@@ -224,6 +227,9 @@ pub struct ScenarioResult {
     /// Savings and liquid money at the end of each month simulated, from today.
     #[serde(skip)]
     pub by_month: Vec<(i64, i64)>,
+    /// Debt and savings at the end of each month, from today.
+    pub monthly_debt: Vec<i64>,
+    pub monthly_savings: Vec<i64>,
     /// Months until every debt not excluded from repayment is paid.
     #[serde(skip)]
     pub planned_debts_paid_in: Option<i64>,
@@ -489,6 +495,20 @@ struct Path {
     independent: Vec<bool>,
     tax_years: Vec<TaxYear>,
     notes: Vec<String>,
+}
+
+/// Today and every month out to the last horizon.
+const SERIES: usize = HORIZONS[HORIZONS.len() - 1] as usize + 1;
+
+fn paid_from_set_aside(base: &Base<'_>, months: i64) -> i64 {
+    let (y, m, _) = base.today.parts();
+    let start = Date::new(y, m, 1).unwrap_or(base.today);
+    let end = Month { start, n: months }.last_day();
+    base.set_aside_paid
+        .iter()
+        .filter(|(date, _)| Date::parse(date).is_some_and(|d| d <= end))
+        .map(|(_, amount)| amount)
+        .sum()
 }
 
 fn walk(base: &Base<'_>, changes: &[Change]) -> Path {
@@ -843,7 +863,8 @@ pub fn compare(base: &Base<'_>, scenarios: &[Scenario]) -> Vec<ScenarioResult> {
                     + (v.retirement - then.retirement)
                     + (assets - then.property - then.vehicle - then.other)
                     - (p.debt - now.debt)
-                    - p.short;
+                    - p.short
+                    - paid_from_set_aside(base, n);
                 Some(Horizon {
                     months: n,
                     savings: p.savings,
@@ -898,6 +919,8 @@ pub fn compare(base: &Base<'_>, scenarios: &[Scenario]) -> Vec<ScenarioResult> {
                 .map(|g| g.name.clone())
                 .collect(),
             by_month: points.iter().map(|p| (p.savings, p.liquid)).collect(),
+            monthly_debt: points.iter().take(SERIES).map(|p| p.debt).collect(),
+            monthly_savings: points.iter().take(SERIES).map(|p| p.savings).collect(),
             planned_debts_paid_in: path
                 .outcome
                 .payoffs

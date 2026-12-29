@@ -657,6 +657,8 @@ fn nothing() -> ScenarioResult {
         notes: Vec::new(),
         late_goals: Vec::new(),
         by_month: Vec::new(),
+        monthly_debt: Vec::new(),
+        monthly_savings: Vec::new(),
         planned_debts_paid_in: None,
     }
 }

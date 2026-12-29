@@ -38,6 +38,8 @@ function Goals() {
 function Debts() {
   const { db, a, store, canEdit } = useApp()
   const p = a.plan
+  // The same forecast Home shows, month by month.
+  const now = a.scenarios.results[0]
   const [open, setOpen] = useState<any>(null)
   const kind = db.accounts.get(open?.accountId)?.subtype
   const promo = (v: any) => (typed(v.promoAprBp) ?? 0) > 0
@@ -55,7 +57,7 @@ function Debts() {
           <Form fields={terms} value={{ dueDay: 1, ...open.terms }} onSave={async (v) => { assertUnchanged(store.db, 'debtTerms', open.accountId, openedRev.current); await store.apply([{ c: 'debtTerms', id: open.accountId, v: { ...v, id: open.accountId, accountId: open.accountId } }], 'Save debt terms'); setOpen(null) }} />
         </Sheet>}
       </Card>
-      <Card title="Debt and savings ahead"><LineChart series={[{ name: 'Debt', points: p.chosen.points.map((x: any) => x.debt) }, { name: 'Savings', points: p.chosen.points.map((x: any) => x.savings) }]} labels={['Today', `${p.chosen.points.length - 1} months`]} />{p.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}</Card>
+      <Card title="Debt and savings ahead"><LineChart series={[{ name: 'Debt', points: now.monthlyDebt }, { name: 'Savings', points: now.monthlySavings }]} labels={['Today', `${now.monthlyDebt.length - 1} months`]} />{p.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}</Card>
       <Fold title="Compare strategies and savings shares">
       <div className="grid">
         <Card title="Strategies compared">
