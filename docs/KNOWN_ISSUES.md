@@ -2,8 +2,9 @@
 
 Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
 
-- A scheduled bill's whole category is left out of everyday spending, so other spending
-  in it is not counted. A bill with a different or no category is counted twice.
+- A payment above a debt's required amount, with no schedule, is also counted as
+  everyday spending. So is a bill whose amount changed and whose entry has no category.
+- Budget's paycheck-by-paycheck table leaves out bills that have no category target.
 - Imported loan payments count as spending and do not reduce the loan.
 - Pay deposited early is added again by the forecast.
 - "Extra-job pay this month" counts entered paystubs only.

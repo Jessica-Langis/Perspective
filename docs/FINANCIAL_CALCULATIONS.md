@@ -14,6 +14,27 @@ tax rule version, the date it was checked, sources and what is not covered
 - Retirement: deterministic runs, stress cases and 1,000 seeded simulations.
   Estimates, not advice.
 
+## Everyday spending and bills
+
+Changed 29 December 2026. Before this, a bill's whole category was left out of
+everyday spending, so other spending in it vanished, and a bill filed differently
+from its history counted twice.
+
+- A category target is the category's **total, bills included**. Scheduled bills and
+  payments, and a twelfth of yearly costs, are taken off it; it never goes below zero.
+- From history, only the entries that paid a bill, a debt's required payment or a
+  planned cost are left out: matched by amount and date (the bill's matching window),
+  including dates before the bill was entered. In the bill's own category a change of
+  up to 20% still matches; an entry filed in another category must match exactly.
+- A bill with no category takes the category of its latest matched payment. With
+  neither, a note asks for one.
+- Not covered: a payment above the required amount with no schedule; a changed amount
+  on an entry with no category; an unrelated purchase of exactly the same amount
+  within the window can be taken for a bill that was not paid. Budget's paycheck table
+  still leaves out bills that have no target.
+
+Tests: `cashflow_tests.rs`, from `a_bill_takes_its_own_payments_out_not_its_category`.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

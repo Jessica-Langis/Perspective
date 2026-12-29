@@ -1,7 +1,7 @@
 //! Schedules, projection and safe-to-spend on synthetic records.
 
-use crate::model::Job;
 use super::*;
+use crate::model::Job;
 use crate::{Paycheck, TaxItem};
 
 fn day(text: &str) -> Date {
@@ -304,4 +304,114 @@ fn card_statement_minimum_and_current_balance_are_kept_apart() {
         .map(|e| e.date.as_str())
         .collect();
     assert_eq!(due, ["2027-01-12", "2027-01-28", "2027-02-28"]);
+}
+
+fn spent(id: &str, date: &str, category: &str, amount: i64) -> Spent {
+    Spent {
+        txn_id: id.into(),
+        date: date.into(),
+        category_id: category.into(),
+        amount,
+    }
+}
+
+/// Everyday spending a month, from history and from targets.
+fn everyday(c: &Case, spending: &[Spent], targets: &[(&str, i64)]) -> (i64, i64) {
+    let targets: Vec<Target> = targets
+        .iter()
+        .map(|(category, amount)| Target {
+            category_id: (*category).into(),
+            amount: *amount,
+            ..Target::default()
+        })
+        .collect();
+    let f = forecast(&Inputs {
+        household: &c.household,
+        schedules: &c.schedules,
+        done: &c.done,
+        planned: &[],
+        targets: &targets,
+        accounts: &c.accounts,
+        liabilities: &c.liabilities,
+        posted: &c.posted,
+        spending,
+        settings: &c.settings,
+        floor: c.floor,
+        reserved: 0,
+        covered: &BTreeMap::new(),
+        today: day("2027-04-01"),
+    });
+    (
+        f.scenarios[0].everyday_per_month,
+        f.scenarios[1].everyday_per_month,
+    )
+}
+
+/// Three rent payments filed as `rent`, and 900 of other spending in `other`.
+fn quarter(rent: &str, other: &str) -> Vec<Spent> {
+    vec![
+        spent("a", "2027-01-01", rent, 100_000),
+        spent("b", "2027-02-01", rent, 100_000),
+        spent("c", "2027-03-01", rent, 100_000),
+        spent("x", "2027-01-20", other, 30_000),
+        spent("y", "2027-02-20", other, 30_000),
+        spent("z", "2027-03-20", other, 30_000),
+    ]
+}
+
+#[test]
+fn a_bill_takes_its_own_payments_out_not_its_category() {
+    let mut c = case();
+    c.schedules[0].category_id = "housing".into();
+    // First due next month: the earlier payments are still this bill.
+    c.schedules[0].first_date = "2027-05-01".into();
+    let (behaved, planned) = everyday(&c, &quarter("housing", "housing"), &[("housing", 140_000)]);
+    assert_eq!((behaved, planned), (30_000, 40_000));
+}
+
+#[test]
+fn a_bill_counts_once_whatever_its_category_or_its_history() {
+    for (bill, history) in [
+        ("", "housing"),
+        ("housing", "uncategorized"),
+        ("utilities", "housing"),
+        ("", "uncategorized"),
+    ] {
+        let mut c = case();
+        c.schedules[0].category_id = bill.into();
+        let (behaved, _) = everyday(&c, &quarter(history, "food"), &[]);
+        assert_eq!(behaved, 30_000, "bill {bill:?}, history {history:?}");
+    }
+    // With no category of its own, the target is found from the payments.
+    let c = case();
+    let (_, planned) = everyday(&c, &quarter("housing", "food"), &[("housing", 100_000)]);
+    assert_eq!(planned, 0);
+}
+
+#[test]
+fn a_price_change_is_still_the_bill_but_a_different_purchase_is_not() {
+    let mut c = case();
+    c.schedules[0].category_id = "housing".into();
+    c.schedules[0].amount = 105_000;
+    assert_eq!(everyday(&c, &quarter("housing", "food"), &[]).0, 30_000);
+    // Another category, another amount: ordinary spending.
+    assert_eq!(everyday(&c, &quarter("travel", "food"), &[]).0, 130_000);
+}
+
+#[test]
+fn a_debt_payment_without_a_schedule_is_not_also_everyday_spending() {
+    let mut c = case();
+    c.schedules.clear();
+    c.liabilities = vec![Liability {
+        id: "car".into(),
+        name: "Car loan".into(),
+        owed: 1_000_000,
+        minimum: 100_000,
+        due_day: 1,
+        ..Liability::default()
+    }];
+    assert_eq!(
+        everyday(&c, &quarter("uncategorized", "food"), &[]).0,
+        30_000
+    );
 }
