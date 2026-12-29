@@ -131,6 +131,7 @@ export default function Home() {
         </Fold>
         <Fold title="Goals">
           <Card title="Goals" aside={<button className="quiet" onClick={() => go('plan?tab=Goals and debt')}>Edit</button>}>
+            {a.plan.backing.filter((b: any) => b.deficit > 0).map((b: any) => <p key={b.account} className="error">{b.account} holds {money(b.balance)} but {money(b.claimed)} is promised from it.</p>)}
             <Bars items={goals.map((g: any) => ({ key: g.name, value: g.allocated, mark: g.target }))} format={(v) => money(v)} />
             {!goals.length && <Empty>No savings goals yet.</Empty>}
           </Card>

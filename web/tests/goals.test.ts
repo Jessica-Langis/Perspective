@@ -29,3 +29,15 @@ describe('goal dates with and without a change', () => {
     expect(then.goalDates).not.toEqual(now.goalDates)
   })
 })
+
+describe('a goal and the account behind it', () => {
+  it('is flagged when money has left the account', () => {
+    const db: any = emptyDB()
+    for (const a of DEFAULT_ACCOUNTS) db.accounts.set(a.id, a)
+    for (const o of demoOps('2026-12-29')) if (o.v) db[o.c].set(o.id, { ...o.v, id: o.id })
+    const short = () => engine('analyze', toWorld(db, '2026-12-29', '2026-12')).plan.backing.filter((b: any) => b.deficit > 0)
+    expect(short()).toEqual([])
+    db.txns.set('mv', { id: 'mv', date: '2026-12-28', description: 'Moved out', postings: [{ accountId: 'sav', amount: -4_000_000 }, { accountId: 'chk', amount: 4_000_000 }] })
+    expect(short().map((b: any) => b.account)).toEqual(['Rainy-day savings'])
+  })
+})
