@@ -185,10 +185,21 @@ impl<'a> Ctx<'a> {
                     })
             })
             .collect();
+        // Interest and escrow inside a debt payment are already in the payment.
+        let kind = |id: &str| w.accounts.iter().find(|a| a.id == id).map(|a| a.kind);
+        let debt_payments: BTreeSet<&str> = w
+            .txns
+            .iter()
+            .filter(|t| {
+                t.postings.iter().any(|p| p.amount > 0 && kind(&p.account_id) == Some(Kind::Liability))
+                    && t.postings.iter().any(|p| p.amount < 0 && kind(&p.account_id) == Some(Kind::Asset))
+            })
+            .map(|t| t.id.as_str())
+            .collect();
         let spending: Vec<cashflow::Spent> = self
             .entries
             .iter()
-            .filter(|e| !self.is_income(&e.category_id))
+            .filter(|e| !self.is_income(&e.category_id) && !debt_payments.contains(e.txn_id.as_str()))
             .map(|e| cashflow::Spent {
                 txn_id: e.txn_id.clone(),
                 date: e.date.clone(),

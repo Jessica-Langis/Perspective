@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { addDays, money, monthName, dateText } from '../data/format.ts'
 import { list, type Txn } from '../data/model.ts'
 import { differences } from '../logic/balances.ts'
+import { debtsOwed } from '../logic/debtpay.ts'
 import { coverage as statements } from '../logic/documents.ts'
 import { spendingChanges } from '../logic/home.ts'
 import { buildInsights, safeId } from '../logic/insights.ts'
@@ -32,9 +33,11 @@ function Unnamed() {
   const { db, store, canEdit, run } = useApp()
   const rows = uncategorised(db)
   const choices = (t: Txn) => list(db, 'accounts').filter((x) => x.kind === ((moneySide(db, t)?.amount ?? 0) > 0 ? 'income' : 'expense') && !x.closed && !x.id.startsWith('uncategorized'))
+  const paysDebt = (t: Txn) => ((moneySide(db, t)?.amount ?? 0) < 0 && db.accounts.get(moneySide(db, t)!.accountId)?.kind === 'asset' ? debtsOwed(db) : [])
   const name = (t: Txn, categoryId: string) => {
     const ops = categoriseOps(store.db, t.id, categoryId)
-    void run(() => store.apply(ops, 'Categorise'), ops.length > 1 ? `Named ${ops.length} entries from this payee` : 'Named')
+    const named = ops.filter((o) => !o.id.startsWith('open-')).length
+    void run(() => store.apply(ops, 'Categorise'), named > 1 ? `Named ${named} entries from this payee` : 'Named')
   }
   if (!rows.length) return <p className="good">✓ Everything has a category.</p>
   return (
@@ -42,7 +45,7 @@ function Unnamed() {
       <p className="muted">{rows.length} to name. Choosing one also names the others from the same payee.</p>
       <ul className="lines">{rows.slice(0, 10).map((t) => <li key={t.id}>
         <span>{t.description}<br /><small>{dateText(t.date)} · {money(moneySide(db, t)?.amount ?? 0, true)}</small></span>
-        {canEdit && <select aria-label={`Category for ${t.description}`} value="" onChange={(e) => name(t, e.target.value)}><option value="">Category…</option>{choices(t).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
+        {canEdit && <select aria-label={`Category for ${t.description}`} value="" onChange={(e) => name(t, e.target.value)}><option value="">Category…</option>{choices(t).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{paysDebt(t).map((x) => <option key={x.id} value={x.id}>Payment to {x.name}</option>)}</select>}
       </li>)}</ul>
     </>
   )

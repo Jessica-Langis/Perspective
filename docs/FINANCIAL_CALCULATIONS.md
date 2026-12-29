@@ -35,6 +35,27 @@ from its history counted twice.
 
 Tests: `cashflow_tests.rs`, from `a_bill_takes_its_own_payments_out_not_its_category`.
 
+## Card and loan payments
+
+Changed 29 December 2026. Before this, an imported loan payment was uncategorised
+spending and the loan never fell.
+
+- A bank entry is read as a debt payment when exactly one debt fits: the same payee
+  paid it before, or the wording says payment and the amount is the one scheduled, the
+  minimum (near the due day) or the statement balance. A rule the owner made wins, and
+  the import preview can say it is not a debt payment.
+- Loan: interest is **estimated** as balance × annual rate ÷ 12, then escrow from the
+  debt's terms; the rest reduces the loan. Interest and escrow are spending, principal
+  is not, so category totals are lower than when the whole payment was filed there.
+  Card: the whole payment reduces the card.
+- A payment dated on or before the entered balance moves that balance back, so it is
+  not taken off twice.
+- An unrecognised entry can be named "Payment to …" in the weekly or monthly review;
+  later imports recognise the payee. Entries already filed under a spending category
+  are not converted.
+
+Tests: `web/tests/debtpay.test.ts`.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

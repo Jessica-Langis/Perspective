@@ -1,8 +1,9 @@
 // Statement import: column detection, categories, duplicates, transfers, rollback.
 import { engine } from '../engine.ts'
 import { list, uid, OPENING, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
-import { addDays, dayGap } from '../data/format.ts'
+import { addDays, dayGap, money } from '../data/format.ts'
 import { categorySide, moneySide, suggest, applyRule } from './rules.ts'
+import { debtFor, openingMoves, owedOn, payment } from './debtpay.ts'
 
 export type Mapping = {
   skipLines: number; date: number; dateFormat: 'monthDayYear' | 'yearMonthDay' | 'dayMonthYear'; description: number
@@ -37,7 +38,7 @@ export function detectMapping(sample: string[][]): { mapping: Mapping; confident
   }
 }
 
-export type PreviewRow = { line: number; status: 'new' | 'entered' | 'duplicate' | 'transfer' | 'error'; error?: string; txn?: Txn; why?: string; matchId?: string }
+export type PreviewRow = { line: number; status: 'new' | 'entered' | 'duplicate' | 'transfer' | 'error'; error?: string; txn?: Txn; why?: string; matchId?: string; debt?: { accountId: string; principal: number } }
 
 const counterpart = (db: DB, accountId: string, amount: number, date: string, used: Set<string>) =>
   (list(db, 'txns') as Txn[]).find((t) => {
@@ -48,15 +49,23 @@ const counterpart = (db: DB, accountId: string, amount: number, date: string, us
       /transfer|xfer|payment|autopay|online pmt|thank you/i.test(t.description)
   })
 
-/** A purchase typed by hand, waiting for its bank line. */
+/** A transfer already recorded from the other account's statement. */
+const fromOtherSide = (db: DB, t: Txn, accountId: string) =>
+  !!t.batchId && db.batches.get(t.batchId)?.accountId !== accountId && !t.prints?.[accountId] &&
+  t.postings.some((p) => p.accountId !== accountId && db.accounts.get(p.accountId)?.kind === 'asset')
+
+/** A purchase typed by hand, or a transfer, waiting for this account's bank line. */
 const typedIn = (db: DB, accountId: string, amount: number, date: string, used: Set<string>) =>
   (list(db, 'txns') as Txn[])
-    .filter((t) => !t.voided && !used.has(t.id) && !t.batchId && !t.print && !t.externalId && !t.prints?.[accountId] &&
+    .filter((t) => !t.voided && !used.has(t.id) && ((!t.batchId && !t.print && !t.externalId && !t.prints?.[accountId]) || fromOtherSide(db, t, accountId)) &&
       !t.postings.some((p) => p.accountId === OPENING) && t.postings.some((p) => p.accountId === accountId && p.amount === amount) && Math.abs(dayGap(t.date, date)) <= 4)
     .sort((x, y) => Math.abs(dayGap(x.date, date)) - Math.abs(dayGap(y.date, date)))[0]
 
-/** `asNew` holds the line numbers the owner says are a second purchase, not the one already typed. */
-export function previewImport(db: DB, accountId: string, text: string, mapping: Mapping, asNew: Set<number> = new Set()): PreviewRow[] {
+/**
+ * `asNew` holds the line numbers the owner says are a second purchase, not the one
+ * already typed; `notDebt` those that are spending although they look like a debt payment.
+ */
+export function previewImport(db: DB, accountId: string, text: string, mapping: Mapping, asNew: Set<number> = new Set(), notDebt: Set<number> = new Set()): PreviewRow[] {
   const rows = engine<any[]>('csvParse', { text, mapping })
   const existing = new Map<string, number>()
   const ids = new Set<string>()
@@ -68,6 +77,7 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
     if (t.externalId) ids.add(`${accountId}|${t.externalId}`)
   }
   const used = new Set<string>()
+  const owed = new Map<string, number>()
   return rows.map((r): PreviewRow => {
     if (r.error) return { line: r.line, status: 'error', error: `${r.error} (${r.raw.join(', ').slice(0, 80)})` }
     const p = r.parsed
@@ -81,6 +91,16 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
     const match = counterpart(db, accountId, p.amount, p.date, used)
     if (match) { used.add(match.id); return { line: r.line, status: 'transfer', txn: draft, matchId: match.id, why: `Other side of "${match.description}" on ${match.date}` } }
     const s = suggest(db, draft)
+    // A rule the owner made wins; otherwise a debt payment is not a category.
+    const debtId = s.rule || notDebt.has(r.line) ? null : debtFor(db, accountId, p.amount, p.date, p.description)
+    if (debtId) {
+      const left = owed.get(debtId) ?? owedOn(db, debtId)
+      const pay = payment(db, debtId, p.amount, left)
+      owed.set(debtId, left - pay.principal)
+      const extra = [pay.interest && `interest about ${money(pay.interest, true)}`, pay.escrow && `escrow ${money(pay.escrow, true)}`].filter(Boolean).join(', ')
+      return { line: r.line, status: 'new', txn: { ...draft, postings: [draft.postings[0], ...pay.postings] }, debt: { accountId: debtId, principal: pay.principal },
+        why: `Payment to ${db.accounts.get(debtId)?.name}${extra ? ` (${extra})` : ''}` }
+    }
     let txn: Txn = { ...draft, postings: [draft.postings[0], { accountId: s.categoryId, amount: -p.amount }] }
     if (s.rule) txn = applyRule(db, s.rule, txn) ?? txn
     return { line: r.line, status: 'new', txn, why: s.why }
@@ -109,7 +129,7 @@ export function importOps(db: DB, accountId: string, fileName: string, rows: Pre
       const old = db.txns.get(r.matchId!) as Txn
       merged.push({ id: old.id, before: old })
       // The typed entry stays; it gains the bank's fingerprint so it is not added again.
-      ops.push({ c: 'txns', id: old.id, v: { ...old, prints: { ...old.prints, [accountId]: r.txn!.print ?? '' }, ...(r.txn!.externalId ? { externalId: r.txn!.externalId } : {}), memo: old.memo || r.txn!.description } })
+      ops.push({ c: 'txns', id: old.id, v: { ...old, prints: { ...old.prints, [accountId]: r.txn!.print ?? '' }, ...(r.txn!.externalId && !old.externalId ? { externalId: r.txn!.externalId } : {}), memo: old.memo || r.txn!.description } })
     }
     if (r.status === 'transfer') {
       // One transfer, not an expense and an income.
@@ -121,6 +141,10 @@ export function importOps(db: DB, accountId: string, fileName: string, rows: Pre
     }
   }
   if (!ops.length) return []
+  for (const { op, before } of openingMoves(db, rows.filter((r) => r.status === 'new' && r.debt).map((r) => ({ debtId: r.debt!.accountId, date: r.txn!.date, principal: r.debt!.principal })))) {
+    merged.push({ id: before.id, before })
+    ops.push(op)
+  }
   const overlap = keepBalance ? openingOverlap(db, accountId, rows) : null
   if (overlap) {
     const { opening, amount, date } = overlap

@@ -1,5 +1,11 @@
 # Changelog
 
+## 29 December 2026, loan and card payments
+
+- Imported payments to a loan or card now reduce what is owed. Loan payments are split
+  into principal, estimated interest and escrow.
+- An unnamed entry can be recorded as a payment to a debt in the review.
+
 ## 29 December 2026, bills counted once
 
 - A bill no longer removes its whole category from everyday spending, and is no longer
