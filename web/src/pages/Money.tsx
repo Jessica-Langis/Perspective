@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { MonthlyPreview } from '../ui/pay.tsx'
 import { Waterfall } from '../ui/monthly.tsx'
 import { Jobs } from '../ui/calculator.tsx'
+import { BalancesButton } from '../ui/balances.tsx'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, type Field } from '../ui/kit.tsx'
@@ -156,7 +157,7 @@ function Accounts() {
   const types: [string, string][] = [['checking', 'Checking'], ['savings', 'Savings'], ['creditCard', 'Credit card'], ['loan', 'Loan or mortgage'], ['retirement', 'Retirement'], ['investment', 'Investment'], ['cash', 'Cash'], ['other', 'Other']]
   return (
     <>
-      <Records title="Accounts" collection="accounts" rows={rows} fresh={() => ({ subtype: 'checking', necessity: '', closed: false })}
+      <Records title="Accounts" aside={<BalancesButton className="quiet" />} collection="accounts" rows={rows} fresh={() => ({ subtype: 'checking', necessity: '', closed: false })}
         prepare={(v) => ({ ...v, kind: v.subtype === 'creditCard' || v.subtype === 'loan' ? 'liability' : 'asset' })}
         columns={[{ head: 'Name', cell: (r) => <>{r.name}{r.closed && <span className="muted"> (archived)</span>}</>, sort: (r) => r.name }, { head: 'Type', cell: (r) => types.find((t) => t[0] === r.subtype)?.[1] ?? r.subtype },
           { head: 'Balance', num: true, cell: (r) => money(a.balances[r.id], true), sort: (r) => a.balances[r.id] }]}

@@ -3,7 +3,7 @@
 Done: milestones 1–3 and 6–9 largely; 4, 5 and 10 partly (see ACCEPTANCE_CRITERIA).
 
 Next, in order:
-0. AUDIT_2026-12: phases 1 and 2 are done; phases 3 and 4 await review.
+0. AUDIT_2026-12: phases 1 and 2 are done; phase 3 has Home and balances (guided review next).
 1. Finish the live checks in HANDOFF.md (deployment is done).
 2. Compare results with the desktop app on an invented month.
 3. Try real-world layouts (scanned PDF, XLSX, DOCX, redaction on photos) using invented documents.

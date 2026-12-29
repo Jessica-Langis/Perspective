@@ -49,3 +49,18 @@ copied from the last time and shown, so change them if the guess is wrong.
 
 Home lists the five things still to enter and ticks them off. **Hide** puts the
 list away.
+
+## Home
+
+Three figures at the top, each opening into what it is made of: what is
+available until the next pay, how far regular pay covers the month, and net
+worth. Below: three things to do, last month's biggest spending changes, the next
+14 days, and what is ahead on the current plan.
+
+## Updating balances
+
+Home → Net worth → **Update balances**, or Money → Accounts. Fill in what you
+have and leave the rest blank. Property and investments take the value you type.
+Bank and card balances come from your transactions, so the figure you type is
+compared with them. If they differ, import the missing transactions, or tick
+**Add an adjustment**.

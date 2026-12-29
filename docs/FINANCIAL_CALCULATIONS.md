@@ -94,3 +94,12 @@ after a change is what you typed for it, otherwise an estimate; a paystub dated
 before the change no longer describes later pay, and a paystub dated after it
 takes over. Contribution percentages follow the job's current ones. The estimate
 is worked out with today's tax rules.
+
+## Statement checks
+
+A statement balance for a bank, card or loan account is compared with the sum of
+its transactions on that date; a difference of $1.00 or less counts as agreement.
+It does not replace the records. A difference stays under "What needs attention"
+until the records agree. An adjustment is a transaction against Opening balances,
+so it is never counted as spending or income. Property and investment values are
+stored as dated values, as before.

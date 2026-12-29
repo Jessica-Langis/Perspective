@@ -5,6 +5,7 @@ import { money, pct, addDays, addMonths, dayGap, monthName } from '../data/forma
 import { coverage } from './documents.ts'
 import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
+import { differences } from './balances.ts'
 import { facts, measure } from './analytics.ts'
 
 export type Insight = {
@@ -48,6 +49,8 @@ export function buildInsights(db: DB, a: any, today: string): Insight[] {
     if (missing.length) add({ id: `gap-${c.account.id}`, level: 'data', title: `${c.account.name} is missing ${missing.length} month${missing.length > 1 ? 's' : ''}`, why: `Nothing recorded for ${missing.map(monthName).join(', ')}.`, evidence: [], go: 'documents' })
   }
   for (const title of zeroChecks(db)) add({ id: `zero-${title}`, level: 'data', title, why: 'Blank fields used to be saved as zero. If this is not really zero, correct it under Plan.', evidence: [] })
+  for (const d of differences(db)) add({ id: `diff-${d.id}`, level: 'data', title: `${d.name} does not match its statement`, why: `On ${d.date} the statement and your records differ by ${money(Math.abs(d.difference), true)}.`,
+    action: 'Import the missing transactions under Documents, or update the balance again and add an adjustment.', evidence: [], go: 'documents' })
   const review = list(db, 'documents').filter((d) => ['review', 'pending', 'waiting', 'failed'].includes(d.status)).length
   if (review) add({ id: 'review', level: 'data', title: `${review} document${review > 1 ? 's' : ''} waiting for you`, why: 'Their figures are not in your records yet.', evidence: [], go: 'documents' })
 

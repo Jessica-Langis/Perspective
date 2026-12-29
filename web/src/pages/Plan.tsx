@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
 import { Jobs } from '../ui/calculator.tsx'
+import { conditions } from '../logic/home.ts'
 import { Waterfall } from '../ui/monthly.tsx'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, type Field } from '../ui/kit.tsx'
@@ -200,7 +201,6 @@ function Independence() {
   const [extra, setExtra] = useState('0')
   const p = a.plan, baseline = a.budget.baseline
   const required = p.feasibility.spending + p.feasibility.minimums + p.taxFundingAlone
-  const goalNeed = p.chosen.goals.filter((g: any) => g.allocated < g.target).reduce((n: number, g: any) => n + (g.requiredPerMonth ?? 0), 0)
   const world: any = toWorld(db, today, '')
   const cost = Math.round(Number(extra) * 100) || 0
   const changes = [...off.map((jobId) => ({ kind: 'endJob', label: 'Ends', jobId, date: today, end: '', amount: 0 })), ...(cost > 0 ? [{ kind: 'recurring', label: 'Higher expenses', date: today, end: '', amount: cost }] : [])]
@@ -208,14 +208,7 @@ function Independence() {
   const test = useMemo(() => engine('analyze', { ...world, scenarios: [{ id: 'x', name: 'Without', changes, baseVersion: 0 }] }).scenarios.results, [db, today, off.join(), cost])
   const [now, without] = test
   const h = (r: any, m: number) => r.horizons.find((x: any) => x.months === m)
-  const months = p.feasibility.spending ? (a.wealth.totals.liquid / (p.feasibility.spending + p.feasibility.minimums)).toFixed(1) : 'Unknown'
-  const conditions: [string, boolean | null, string][] = [
-    ['Baseline pay covers ordinary spending, required payments and tax', baseline === null || !p.spendingKnown ? null : baseline >= required, baseline === null ? 'Baseline take-home unknown' : `${money(baseline)} against ${money(required)}`],
-    ['Baseline pay also funds dated savings goals', baseline === null || !p.spendingKnown ? null : baseline >= required + goalNeed, `Goals need ${money(goalNeed)} a month`],
-    ['Emergency reserve covers three months', p.spendingKnown ? a.wealth.totals.liquid >= 3 * (p.feasibility.spending + p.feasibility.minimums) : null, `${months} months of liquid money`],
-    ['Tax reserve covers what is entered as owed', a.taxReserve.totalGap === 0, a.taxReserve.totalGap ? `${money(a.taxReserve.totalGap)} short` : 'Covered'],
-    ['No debt costing more than 8%', p.debts.some((d: any) => !d.terms) ? null : !p.debts.some((d: any) => !d.terms.payInFull && d.terms.aprBp > 800), 'High-rate debt first'],
-  ]
+  const checks = conditions(a, money)
   return (
     <>
       <div className="stats">
@@ -225,7 +218,7 @@ function Independence() {
         <Stat label="Extra jobs add" value={p.supplemental ? money(p.supplemental.monthly) : '—'} note="a month after tax" />
       </div>
       <Card title="What has to be true before extra work is optional">
-        <ul className="checks">{conditions.map(([name, ok, note]) => <li key={name}><span className={ok === null ? 'muted' : ok ? 'good' : 'warn'}>{ok === null ? '? Unknown' : ok ? '✓ Met' : '✗ Not yet'}</span><b>{name}</b><span className="muted">{note}</span></li>)}</ul>
+        <ul className="checks">{checks.map(([name, ok, note]) => <li key={name}><span className={ok === null ? 'muted' : ok ? 'good' : 'warn'}>{ok === null ? '? Unknown' : ok ? '✓ Met' : '✗ Not yet'}</span><b>{name}</b><span className="muted">{note}</span></li>)}</ul>
       </Card>
       <Card title="Test stepping back">
         <div className="filters">{jobs.map((j) => <label key={j.id} className="check"><input type="checkbox" checked={off.includes(j.id)} onChange={() => setOff(off.includes(j.id) ? off.filter((x) => x !== j.id) : [...off, j.id])} />End {j.employer}</label>)}<label>Higher expenses ($ a month)<input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} /></label></div>

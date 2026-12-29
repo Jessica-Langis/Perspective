@@ -1,5 +1,12 @@
 # Changelog
 
+## 28 December 2026, evening
+
+- New Home: available money, regular-pay coverage and net worth, each opening
+  into its parts; what to do next; spending changes; the next 14 days; what is ahead.
+- Update balances: one sheet for every account and asset, with a check of bank
+  and card statements against the records.
+
 ## 28 December 2026, later
 
 - Add pay in three steps, showing take-home by paycheck, week, month and year
