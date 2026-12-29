@@ -366,6 +366,9 @@ pub struct Point {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
+    /// When each goal, in the order of `goals`, is funded for good.
+    #[serde(skip)]
+    pub lasting_goals: Vec<Option<String>>,
     pub strategy: Strategy,
     pub savings_share_bp: i64,
     /// Months until every debt is paid; absent if never within 50 years.
@@ -485,6 +488,12 @@ pub fn simulate(run: &Run<'_>) -> Outcome {
         )
     });
     let mut held: Vec<i64> = goals.iter().map(|g| g.allocated).collect();
+    // The month since which each goal has stayed funded: money drawn from it
+    // later clears it until the goal is made up again.
+    let mut lasting: Vec<Option<i64>> = goals
+        .iter()
+        .map(|g| (g.allocated >= g.target).then_some(0))
+        .collect();
     let mut reached: Vec<Option<i64>> = goals
         .iter()
         .map(|g| (g.allocated >= g.target).then_some(0))
@@ -637,6 +646,13 @@ pub fn simulate(run: &Run<'_>) -> Outcome {
             }
         }
         unassigned += saving;
+        for (g, goal) in goals.iter().enumerate() {
+            if held[g] >= goal.target {
+                lasting[g].get_or_insert(month);
+            } else {
+                lasting[g] = None;
+            }
+        }
         for i in 0..count {
             if balances[i] == 0 && run.debts[i].starts <= month {
                 paid_off[i].get_or_insert(month);
@@ -659,8 +675,17 @@ pub fn simulate(run: &Run<'_>) -> Outcome {
             months = Some(month);
         }
         let flows_done = month >= run.flows.len() as i64;
-        let done =
-            months.is_some() && reached.iter().all(Option::is_some) && month >= 12 && flows_done;
+        // A goal drawn on is followed until it is made up, if money is coming in.
+        let refilling = run.extra > 0
+            && reached
+                .iter()
+                .zip(&lasting)
+                .any(|(r, l)| r.is_some() && l.is_none());
+        let done = months.is_some()
+            && reached.iter().all(Option::is_some)
+            && month >= 12
+            && flows_done
+            && !refilling;
         // A debt whose required payment does not cover its interest never ends.
         if done || balances.iter().any(|b| *b > MAX_CENTS) {
             break;
@@ -672,6 +697,7 @@ pub fn simulate(run: &Run<'_>) -> Outcome {
         text[..7].to_string()
     };
     Outcome {
+        lasting_goals: lasting.iter().map(|m| m.map(when)).collect(),
         strategy: run.strategy,
         savings_share_bp: run.savings_share_bp,
         months,

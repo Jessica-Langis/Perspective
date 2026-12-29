@@ -224,6 +224,8 @@ pub struct ScenarioResult {
     pub notes: Vec<String>,
     /// Dated goals that would miss their date.
     pub late_goals: Vec<String>,
+    /// Each unfinished goal and the month it is funded for good, if it is.
+    pub goal_dates: Vec<(String, Option<String>)>,
     /// Savings and liquid money at the end of each month simulated, from today.
     #[serde(skip)]
     pub by_month: Vec<(i64, i64)>,
@@ -295,8 +297,8 @@ fn year_household(base: &Household, year: i64, rules_year: i64, changes: &[&Chan
         }
         events.sort_by(|a, b| a.0.cmp(&b.0));
         let mut terms = PayChange {
-                take_home_per_pay: None,
-                take_home_estimated: false,
+            take_home_per_pay: None,
+            take_home_estimated: false,
             from: String::new(),
             gross_per_pay: job.gross_per_pay,
             traditional_bp: job.traditional_bp,
@@ -917,6 +919,14 @@ pub fn compare(base: &Base<'_>, scenarios: &[Scenario]) -> Vec<ScenarioResult> {
                 .iter()
                 .filter(|g| g.required_per_month.is_some() && !g.on_course)
                 .map(|g| g.name.clone())
+                .collect(),
+            goal_dates: path
+                .outcome
+                .goals
+                .iter()
+                .zip(&path.outcome.lasting_goals)
+                .filter(|(g, _)| g.allocated < g.target)
+                .map(|(g, date)| (g.name.clone(), date.clone()))
                 .collect(),
             by_month: points.iter().map(|p| (p.savings, p.liquid)).collect(),
             monthly_debt: points.iter().take(SERIES).map(|p| p.debt).collect(),

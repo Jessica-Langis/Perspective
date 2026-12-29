@@ -24,6 +24,7 @@ function AffordSheet({ template, onClose }: { template: Template; onClose: () =>
   const answer = (text: any) => {
     let results: any[]
     try { results = engine('analyze', { ...toWorld(db, today, ''), scenarios: [{ id: 'preview', ...scenario(readAll(fields, text)) }] }).scenarios.results } catch { return <p className="muted">Fill in the boxes to see the effect.</p> }
+    const reached = (date: string | null) => (date ? dateText(date) : 'Not reached')
     const [now, then] = results, at = (r: any) => r.horizons.find((h: any) => h.months === 12)
     return (
       <>
@@ -32,6 +33,8 @@ function AffordSheet({ template, onClose }: { template: Template; onClose: () =>
           <tbody>{([['Free each month', 'sparePerMonth'], ['Savings', 'savings'], ['Debt', 'debt'], ['Net worth', 'netWorth']] as const)
             // The engine's free figure leaves out a new loan's payment, which is stated below instead.
             .filter(([, k]) => !(k === 'sparePerMonth' && text.pay === 'loan')).map(([name, k]) => <tr key={k}><th>{name}</th><td className="num">{money(at(now)[k])}</td><td className="num">{money(at(then)[k])}</td></tr>)}</tbody></table>
+        {!!now.goalDates.length && <table className="compare"><thead><tr><th>Goal reached</th><th className="num">As now</th><th className="num">With this</th></tr></thead>
+          <tbody>{now.goalDates.map(([name, date]: [string, string | null], i: number) => <tr key={name}><th>{name}</th><td className="num">{reached(date)}</td><td className={then.goalDates[i][1] === date ? 'num' : 'num warn'}>{reached(then.goalDates[i][1])}</td></tr>)}</tbody></table>}
         {then.notes.map((n: string) => <p key={n}>{n}</p>)}
         <p className="muted">An estimate from your records and assumptions. Nothing changes unless you save it to compare.</p>
       </>
