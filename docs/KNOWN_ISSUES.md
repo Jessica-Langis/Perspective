@@ -1,5 +1,17 @@
 # Known issues
 
+Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
+
+- A scheduled bill's whole category is left out of everyday spending, so other spending
+  in it is not counted. A bill with a different or no category is counted twice.
+- Imported loan payments count as spending and do not reduce the loan.
+- Pay deposited early is added again by the forecast.
+- "Extra-job pay this month" counts entered paystubs only.
+- Three different monthly figures can be shown for money to set aside.
+- With no records, some items read "Met" or $0 instead of Unknown.
+
+Earlier:
+
 - Refusal of an unlisted account, roles, a second device, the Drive Inbox check
   and backup/restore are not confirmed on the live app.
 - Offline support does not register in the Claude desktop app's built-in browser; on the
