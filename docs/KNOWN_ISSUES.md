@@ -9,7 +9,7 @@ Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
   converted; loan interest on imports is an estimate, so compare with statements.
 - Pay split between accounts, or far from the usual amount, is not recognised when it
   arrives early and is forecast again.
-- Three different monthly figures can be shown for money to set aside.
+- A goal is netted off a planned cost only when linked to it on the goal itself.
 
 Earlier:
 

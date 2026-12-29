@@ -29,7 +29,8 @@ function Goals() {
         columns={[{ head: 'Goal', cell: (r) => r.name }, { head: 'Saved', num: true, cell: (r) => money(r.allocated) }, { head: 'Target', num: true, cell: (r) => money(r.target) },
           { head: 'Finishes', cell: (r) => { const g = p.chosen.goals.find((x: any) => x.name === r.name); return !g ? '—' : <span className={g.onCourse ? '' : 'bad'}>{g.date ? dateText(g.date) : 'not on this plan'}{!g.onCourse && g.requiredPerMonth ? ` · needs ${money(g.requiredPerMonth)}/mo` : ''}</span> } }]}
         fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['emergency', 'Emergency fund'], ['sinking', 'Saving for a cost'], ['project', 'Project'], ['protected', 'Protected']] }, { k: 'target', label: 'Target', type: 'money' }, { k: 'targetDate', label: 'By (optional)', type: 'date', optional: true }, { k: 'allocated', label: 'Saved so far', type: 'money', zero: true },
-          { k: 'accountId', label: 'Held in', type: 'select', options: [['', 'Checking and cash'], ...list(db, 'accounts').filter((x) => x.kind === 'asset').map((x): [string, string] => [x.id, x.name])] }, { k: 'priority', label: 'Priority (1 first)', type: 'int', zero: true }]} />
+          { k: 'accountId', label: 'Held in', type: 'select', options: [['', 'Checking and cash'], ...list(db, 'accounts').filter((x) => x.kind === 'asset').map((x): [string, string] => [x.id, x.name])] }, { k: 'priority', label: 'Priority (1 first)', type: 'int', zero: true },
+          ...(db.planned.size ? [{ k: 'plannedCostId', label: 'Saving for a planned cost', type: 'select' as const, options: [['', 'No'], ...list(db, 'planned').map((x): [string, string] => [x.id, x.label])] as [string, string][] }] : [])]} />
       {p.backing.filter((b: any) => b.deficit > 0).map((b: any) => <p key={b.account} className="error">{b.account} holds {money(b.balance)} but {money(b.claimed)} is promised from it.</p>)}
     </>
   )

@@ -78,6 +78,19 @@ supplemental or naming an extra job's employer, plus extra-job or bonus paystubs
 matching deposit (10%, 5 days). A deposit with neither the mark nor the name, and no
 paystub, is not recognised.
 
+## Set-aside for planned costs
+
+Changed 29 December 2026. Before this, money already in a goal for a one-off cost was
+saved for again.
+
+- Budget's monthly set-aside is a twelfth of each yearly cost, plus for each one-off
+  cost what goals linked to it do not yet hold, over the months left (rounded up). The
+  one-off part equals that goal's monthly need when the dates agree.
+- "Yearly costs, a month's share" in the waterfall is the yearly part only; one-off
+  costs are funded from what is free to direct.
+- Yearly costs stay at a twelfth whatever is saved. A goal not linked to a planned cost
+  is not netted off.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

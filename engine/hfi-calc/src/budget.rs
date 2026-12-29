@@ -92,6 +92,8 @@ pub struct Inputs<'a> {
     pub household: &'a Household,
     pub targets: &'a [Target],
     pub planned: &'a [PlannedCost],
+    /// Money already saved in goals for a planned cost, by its id.
+    pub saved: &'a BTreeMap<String, i64>,
     pub settings: &'a BudgetSettings,
     /// Spending categories as (id, name).
     pub categories: &'a [(String, String)],
@@ -185,7 +187,11 @@ pub struct Budget {
     pub sources: Vec<Source>,
     /// Net pay from supplemental jobs and bonuses dated in the month.
     pub supplemental: i64,
+    /// A month's saving for planned costs: a twelfth of each yearly one, and
+    /// what is still unsaved of each one-off over the months left.
     pub set_aside: i64,
+    /// The one-off part of `set_aside`.
+    pub set_aside_one_off: i64,
     pub planned_total: i64,
     pub left_of_baseline: Option<i64>,
     pub ceiling: Option<i64>,
@@ -239,7 +245,6 @@ fn next_due(cost: &PlannedCost, from: Date) -> Option<Date> {
 fn due_between(cost: &PlannedCost, from: Date, to: Date) -> Option<Date> {
     next_due(cost, from).filter(|d| *d < to)
 }
-
 
 /// Supplemental jobs in an average month. None of it is baseline income.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -459,16 +464,24 @@ pub fn budget(input: &Inputs) -> Option<Budget> {
         .map(|p| p.take_home())
         .sum();
 
-    out.set_aside = input
+    let (yearly, one_off) = input
         .planned
         .iter()
         .filter_map(|c| {
             let due = next_due(c, input.today)?;
             let (y, dm, _) = due.parts();
             let months = (y * 12 + i64::from(dm) - 1 - current).max(1);
-            Some(c.amount / if c.yearly { 12 } else { months })
+            Some(if c.yearly {
+                (c.amount / 12, 0)
+            } else {
+                // Rounded up, as a goal's monthly need is.
+                let left = (c.amount - input.saved.get(&c.id).copied().unwrap_or(0)).max(0);
+                (0, (left + months - 1) / months)
+            })
         })
-        .sum();
+        .fold((0, 0), |sum, part| (sum.0 + part.0, sum.1 + part.1));
+    out.set_aside = yearly + one_off;
+    out.set_aside_one_off = one_off;
     // Costs with a category are paid from the set-aside, not from its target.
     out.planned_total = out.target_total + out.set_aside;
     out.left_of_baseline = out.baseline.map(|b| b - out.planned_total);
@@ -608,6 +621,7 @@ mod tests {
         charges: BTreeMap<(String, String), u32>,
         cash: i64,
         history: BTreeMap<String, i64>,
+        saved: BTreeMap<String, i64>,
     }
 
     fn case() -> Case {
@@ -620,6 +634,7 @@ mod tests {
             charges: BTreeMap::new(),
             cash: 0,
             history: BTreeMap::new(),
+            saved: BTreeMap::new(),
         }
     }
 
@@ -629,6 +644,7 @@ mod tests {
             household: &c.household,
             targets: &c.targets,
             planned: &c.planned,
+            saved: &c.saved,
             settings: &c.settings,
             categories: &categories,
             actuals: &c.actuals,
@@ -742,6 +758,11 @@ mod tests {
         c.planned = vec![cost(60_000, "2027-07-01", false)];
         assert_eq!(run(&c, "2027-03", "2027-03-10").set_aside, 15_000);
         assert_eq!(run(&c, "2027-08", "2027-08-10").set_aside, 0);
+        // Money already in a goal for it is not saved twice.
+        c.saved.insert(c.planned[0].id.clone(), 20_000);
+        assert_eq!(run(&c, "2027-03", "2027-03-10").set_aside, 10_000);
+        c.saved.insert(c.planned[0].id.clone(), 70_000);
+        assert_eq!(run(&c, "2027-03", "2027-03-10").set_aside, 0);
     }
 
     /// A changed target or income applies from its month, not backwards.

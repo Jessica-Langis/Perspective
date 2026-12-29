@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, set-aside
+
+- Money already in a goal is no longer saved for again, and the figure shows its yearly
+  and one-off parts.
+
 ## 29 December 2026, extra-job pay
 
 - "Extra-job pay this month" counts deposits, not only entered paystubs.

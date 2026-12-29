@@ -200,7 +200,7 @@ function BudgetTab() {
       <div className="stats">
         <Stat label="Regular take-home" value={money(b.baseline)} note="A month, without extra jobs" />
         <Stat label="Spent" value={db.txns.size ? money(b.actualTotal) : 'Unknown'} note={db.targets.size ? `Targets ${money(b.targetTotal)}` : 'No targets set'} />
-        <Stat label="Set aside for irregular costs" value={db.planned.size ? money(b.setAside) : 'None entered'} note="each month" />
+        <Stat label="Set aside for irregular costs" value={db.planned.size ? money(b.setAside) : 'None entered'} note={b.setAsideOneOff ? `each month: ${money(b.setAside - b.setAsideOneOff)} yearly, ${money(b.setAsideOneOff)} one-off` : 'each month'} />
         <Stat label="Left from regular pay" value={money(a.plan.monthly?.left ?? null)} note="a month, as things stand now" tone={a.plan.monthly && a.plan.monthly.left < 0 ? 'bad' : undefined} />
       </div>
       <Waterfall monthly={a.plan.monthly} />
