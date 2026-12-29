@@ -3,7 +3,7 @@
 import { list, UNCAT_IN, UNCAT_OUT, type DB, type Txn } from '../data/model.ts'
 import { money, pct, addDays, addMonths, dayGap, monthName } from '../data/format.ts'
 import { coverage } from './documents.ts'
-import { extraPay } from './home.ts'
+import { extraPay, debtsBesides } from './home.ts'
 import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
@@ -89,7 +89,8 @@ export function briefing(db: DB, a: any, today: string): { title: string; lines:
     }
   } else lines.push('Baseline take-home is unknown, so dependence on extra work cannot be judged yet.')
   lines.push(`Net worth is ${money(a.wealth.totals.net)}; debts are ${money(a.plan.totalDebt)}.`)
-  if (a.plan.chosen.debtFree) lines.push(`On the current plan, debts are cleared by ${a.plan.chosen.debtFree}.`)
+  const besides = debtsBesides(a.plan)
+  if (a.plan.chosen.debtFree) lines.push(besides ? `On the current plan, debts other than ${besides.kept} are cleared by ${besides.date}, and everything by ${a.plan.chosen.debtFree}.` : `On the current plan, debts are cleared by ${a.plan.chosen.debtFree}.`)
   const reserve = a.taxReserve
   if (reserve.totalGap > 0) lines.push(`The tax reserve is ${money(reserve.totalGap)} short of what is entered as owed.`)
   const soon = a.cash.events.filter((e: any) => e.amount < 0 && e.date >= today && e.date <= addDays(today, 30))

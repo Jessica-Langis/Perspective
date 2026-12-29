@@ -55,6 +55,18 @@ export function largestLater(db: DB, until: string, today: string) {
   ].filter((x) => x.amount > 0 && x.date > until && x.date <= end).sort((x, y) => y.amount - x.amount)[0] ?? null
 }
 
+/**
+ * When the debts being paid down are cleared, leaving aside those paid only as
+ * required (a mortgage, usually). Null when there are none of one kind, or one
+ * of the others has no date.
+ */
+export function debtsBesides(plan: any): { date: string; kept: string } | null {
+  const payoffs: any[] = plan.chosen.payoffs
+  const kept = payoffs.filter((p) => p.excluded), rest = payoffs.filter((p) => !p.excluded)
+  if (!kept.length || !rest.length || rest.some((p) => !p.date)) return null
+  return { date: rest.map((p) => p.date as string).sort().at(-1)!, kept: kept.map((p) => p.name).join(', ') }
+}
+
 /** The biggest category changes between the last two full months. */
 export function spendingChanges(db: DB, today: string) {
   const month = addMonths(today.slice(0, 7), -1), prior = addMonths(month, -1)
