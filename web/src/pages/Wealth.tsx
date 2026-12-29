@@ -19,6 +19,11 @@ function NetWorth() {
         <Table rows={w.lines} keyOf={(l: any) => l.id} columns={[{ head: 'Name', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Group', cell: (l: any) => l.group }, { head: 'As of', cell: (l: any) => <>{dateText(l.asOf)}{l.stale && <span className="warn"> ● old value</span>}</> }, { head: 'Value', num: true, cell: (l: any) => money(l.value), sort: (l: any) => l.value }]} />
         {w.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
       </Card>
+      <Card title="Invested assets at your assumed rates">
+        {!known ? <Empty>Enter balances or values to project them.</Empty> : <Table rows={a.wealthProjection} keyOf={(p: any) => String(p.years)} columns={[{ head: 'In', cell: (p: any) => `${p.years} year${p.years > 1 ? 's' : ''}` }, { head: 'Brokerage', num: true, cell: (p: any) => money(p.brokerage) }, { head: 'Retirement', num: true, cell: (p: any) => money(p.retirement) }, { head: 'Property', num: true, cell: (p: any) => money(p.property) }, { head: 'Money added', num: true, cell: (p: any) => money(p.added) }]} />}
+      </Card>
+      {!!w.allocation.length && <Card title="Allocation"><Bars items={w.allocation.map((s: any) => ({ key: s.name, value: s.value }))} /></Card>}
+      <Fold title="Update values, assets and growth assumptions">
       <div className="grid">
         <Records title="Property and other assets" collection="assets" rows={list(db, 'assets')} fresh={() => ({ class: 'property', liabilityId: '', accountId: '' })}
           columns={[{ head: 'Asset', cell: (r) => r.name }, { head: 'Class', cell: (r) => r.class }]}
@@ -31,10 +36,7 @@ function NetWorth() {
           fields={[{ k: 'accountId', label: 'Account', type: 'select', options: targets.filter(([id]) => db.accounts.has(id)) }, { k: 'date', label: 'Date', type: 'date' }, { k: 'kind', label: 'Kind', type: 'select', options: [['contribution', 'Contribution'], ['employer', 'Employer'], ['withdrawal', 'Withdrawal'], ['income', 'Dividends or interest'], ['fee', 'Fee']] }, { k: 'amount', label: 'Amount', type: 'money' }]} />
         <Setting title="Growth assumptions (yours, not forecasts)" id="assumptions" fields={[{ k: 'brokerageBp', label: 'Brokerage % a year', type: 'percent', zero: true }, { k: 'retirementBp', label: 'Retirement % a year', type: 'percent', zero: true }, { k: 'propertyBp', label: 'Property % a year', type: 'percent', zero: true }, { k: 'vehicleLossBp', label: 'Vehicle loss % a year', type: 'percent', zero: true }, { k: 'otherBp', label: 'Other % a year', type: 'percent', zero: true }, { k: 'monthlyInvest', label: 'Monthly investing', type: 'money', zero: true }]} />
       </div>
-      <Card title="Invested assets at your assumed rates">
-        {!known ? <Empty>Enter balances or values to project them.</Empty> : <Table rows={a.wealthProjection} keyOf={(p: any) => String(p.years)} columns={[{ head: 'In', cell: (p: any) => `${p.years} year${p.years > 1 ? 's' : ''}` }, { head: 'Brokerage', num: true, cell: (p: any) => money(p.brokerage) }, { head: 'Retirement', num: true, cell: (p: any) => money(p.retirement) }, { head: 'Property', num: true, cell: (p: any) => money(p.property) }, { head: 'Money added', num: true, cell: (p: any) => money(p.added) }]} />}
-      </Card>
-      {!!w.allocation.length && <Card title="Allocation"><Bars items={w.allocation.map((s: any) => ({ key: s.name, value: s.value }))} /></Card>}
+      </Fold>
     </>
   )
 }

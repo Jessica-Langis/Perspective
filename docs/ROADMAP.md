@@ -15,13 +15,17 @@ State on 28 December 2026. Specification milestones 1–3 and 6–9 are largely 
 
 There is no phase 5.
 
+## Spending intelligence and adoptability
+
+Built 29 December 2026; waiting for owner review, not published
+(SPENDING_INTELLIGENCE.md).
+
 ## Next, in order
 
 1. Use it with real records and finish the live checks in HANDOFF.md.
 2. Decide on the list merge.
 3. Leftovers: group transactions by day, shorten long phone pages, catch a
-   purchase typed after its import, include a new loan's payment in "Free to
-   direct" in What if.
+   purchase typed after its import.
 4. Compare results with the desktop app on an invented month.
 5. Try real-world layouts (scanned PDF, XLSX, DOCX, redaction on photos) using
    invented documents.

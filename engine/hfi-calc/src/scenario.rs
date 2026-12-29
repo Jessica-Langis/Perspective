@@ -527,6 +527,8 @@ fn walk(base: &Base<'_>, changes: &[Change]) -> Path {
     let mut rates = base.assumptions;
     let mut independent = vec![false; horizon as usize];
     let mut debts = base.debts.to_vec();
+    // (first month, months, payment) of each new loan.
+    let mut loans = Vec::new();
     let mut share = base.savings_share_bp;
     let mut strategy = base.strategy;
     let job_changes: Vec<&Change> = changes
@@ -591,6 +593,7 @@ fn walk(base: &Base<'_>, changes: &[Change]) -> Path {
                 match starts {
                     Some(starts) if owed > 0 => {
                         let pay = payment(owed, c.rate_bp, c.loan_months.max(1));
+                        loans.push((starts, c.loan_months.max(1), pay));
                         notes.push(format!(
                             "{}: a new loan of {} at about {} a month.",
                             c.label,
@@ -624,6 +627,12 @@ fn walk(base: &Base<'_>, changes: &[Change]) -> Path {
         let month = Month { start, n };
         let end = month.last_day();
         let i = n as usize - 1;
+        // Payments on loans the scenario takes out, while they run.
+        let new_loans: i64 = loans
+            .iter()
+            .filter(|(first, months, _)| n >= *first && n < *first + *months)
+            .map(|l| l.2)
+            .sum();
         let now = price(end, &[]);
         let all = price(end, &job_changes);
         let main = price(end, &main_changes);
@@ -751,10 +760,10 @@ fn walk(base: &Base<'_>, changes: &[Change]) -> Path {
             }
         }
         flows[i] = steady + once;
-        spare[i] = base.extra + steady;
+        spare[i] = base.extra + steady - new_loans;
         let baseline = base.baseline + main_delta;
         independent[i] = base.baseline > 0
-            && baseline >= spending + base.minimums + base.tax_alone + base.goal_need;
+            && baseline >= spending + base.minimums + new_loans + base.tax_alone + base.goal_need;
     }
 
     let outcome = simulate(&Run {

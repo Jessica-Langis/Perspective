@@ -11,3 +11,5 @@
 | A signed-in device is lost | Medium | Remove the address from `USERS`, or wait for the 30-day expiry |
 | Figures entered by hand drift from the bank | Medium | Update balances and the monthly review |
 | Free-tier limits change | Low | Exports keep the data portable |
+| A month judged complete is not, or the reverse | Medium | The reason is shown; check statements under Documents |
+| Spending type differs from how the household sees it | Medium | Owner review; adjust category necessity, tags or projects |

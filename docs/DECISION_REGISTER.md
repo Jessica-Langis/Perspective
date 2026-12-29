@@ -18,6 +18,10 @@
 | D14 | Two monthly figures everywhere: Left from regular pay, Free to direct | Five screens gave five answers |
 | D15 | Money and Plan have four tabs; Documents two | Audit P2-2 |
 | D16 | **Open:** merge savings goals, irregular costs and projects? | Changes stored records; owner has not decided |
+| D17 | Spending intelligence is TypeScript over the recorded entries; the engine stays the source of forecasts | No new storage or service |
+| D18 | Intentions are one settings entry and reuse category targets | No second budgeting system |
+| D19 | Health is seven separate states with their own confidence, no score | Assignment |
+| D20 | Home opens on the last complete month, with "This month so far" beside it | A partial month misleads |
 
 Superseded: the desktop application's SQLite/encrypted-file storage and
 no-network rule apply only to the desktop application.

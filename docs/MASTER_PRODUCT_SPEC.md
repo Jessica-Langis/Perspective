@@ -2437,3 +2437,14 @@ The application should require progressively less administrative effort as it le
 Its success is measured not by the number of features, dashboards or reports, but by how effectively it helps the household make informed financial decisions, reduce unnecessary spending, build wealth and reduce dependence on supplemental employment.
 
 **Begin with the existing project audit and proceed through the complete implementation.**
+
+---
+
+# 40. ADDENDUM: SPENDING INTELLIGENCE AND ADOPTABILITY (29 DECEMBER 2026)
+
+Added by a later owner assignment; summarized here. "Understand our spending. Spend
+intentionally. Build financial health." Home centres on where the money goes, what is
+changing and why it matters, with drill-through, optional intentions and health in
+separate areas (no score). "Can we afford it?" is not prominent on Home. Six
+destinations stay. Invented data only. Not published before owner review.
+See SPENDING_INTELLIGENCE.md.

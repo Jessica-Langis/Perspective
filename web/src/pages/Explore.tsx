@@ -14,12 +14,22 @@ const REPORTS: [string, Partial<ViewState>][] = [
   ['Essential and discretionary', { rows: 'necessity' }], ['Income sources', { filters: { pick: { flow: ['Income'] } }, rows: 'incomeClass', m: 'income' }],
   ['Savings rate', { filters: { pick: {} }, rows: 'month', m: 'savingsRate' }], ['Projects', { rows: 'project' }],
 ]
+// What was last looked at is kept while the app is open.
+let last: ViewState = START
+/** A view asked for by a link, such as one from an investigation on Home. */
+function asked(params: URLSearchParams): ViewState | null {
+  if (![...params.keys()].length) return null
+  const pick: Filters['pick'] = { flow: ['Spending'] }
+  for (const k of ['category', 'merchant'] as const) { const v = params.get(k); if (v) pick[k] = [v] }
+  return { ...START, rows: (params.get('rows') as keyof Fact) || 'category', filters: { pick, from: params.get('from') ?? '', to: params.get('to') ?? '' } }
+}
 const fmt = (m: Measure) => (v: number | null) => (v === null ? '—' : isPercent(m) ? pct(v) : m === 'count' ? String(v) : money(v))
 
-export default function Explore() {
+export default function Explore({ params }: { params: URLSearchParams }) {
   const { db, a, today, store, canEdit, go, run } = useApp()
   const all = useMemo(() => facts(db, merchantKey, a.recurring.map((r: any) => r.name)), [db, a])
-  const [v, setV] = useState<ViewState>(START)
+  const [v, setView] = useState<ViewState>(() => asked(params) ?? last)
+  const setV = (next: ViewState) => { last = next; setView(next) }
   const [drill, setDrill] = useState<{ title: string; rows: Fact[] } | null>(null)
   const f = v.filters
   const rows = useMemo(() => filter(all, f), [all, f])

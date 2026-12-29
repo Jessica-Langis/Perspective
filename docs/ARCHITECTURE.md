@@ -23,7 +23,8 @@ Google Apps Script web app (project account)
 ## Code map
 - `web/src/data` model, store, Google client, sample household
 - `web/src/logic` import, documents, rules, redaction, analytics, insights, backup,
-  pay, entry, quick add, setup, balances, home figures, review, scenario templates
+  pay, entry, quick add, setup, balances, home figures, review, scenario templates,
+  spending, findings, health, intentions
 - `web/src/ui` shared pieces: forms and tables (`kit.tsx`), income calculator,
   quick add, update balances, checklist, "Can we afford…?"
 - `web/src/pages` the six destinations, the review and Settings

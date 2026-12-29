@@ -13,6 +13,9 @@ import { toWorld } from '../data/model.ts'
 
 const STRATEGY: Record<string, string> = { avalanche: 'Highest rate first', snowball: 'Smallest balance first', cashFlow: 'Free up payments first', hybrid: 'Small balances, then highest rate' }
 
+/** A payoff with every rate known that actually ends; otherwise its interest total is not meaningful. */
+const clears = (p: any, outcome: any) => !p.debts.some((d: any) => !d.terms) && (!p.totalDebt || !!outcome.debtFree)
+
 function Goals() {
   const { db, a, today } = useApp()
   const p = a.plan, known = hasWealth(db), besides = known && p.totalDebt ? debtsBesides(p) : null
@@ -23,7 +26,7 @@ function Goals() {
         <Stat label="Total debt" value={known ? money(p.totalDebt) : 'Unknown'} note={known ? undefined : 'no balances entered'} />
         <Stat label={besides ? `Debt-free except ${besides.kept}` : 'Debt-free'} value={!known ? 'Not yet known' : !p.totalDebt ? 'No debt' : besides ? dateText(besides.date) : p.chosen.debtFree ? dateText(p.chosen.debtFree) : 'Not yet known'}
           note={besides && p.chosen.debtFree ? `everything by ${dateText(p.chosen.debtFree)}` : STRATEGY[p.chosen.strategy]} />
-        <Stat label="Interest ahead" value={known ? money(p.chosen.interest) : 'Unknown'} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
+        <Stat label="Interest ahead" value={known && clears(p, p.chosen) ? money(p.chosen.interest) : 'Unknown'} note={!known || p.debts.some((d: any) => !d.terms) ? 'Needs the rate and payment of every debt' : !clears(p, p.chosen) ? 'Not paid off within 50 years, so a total means nothing' : p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
       </div>
       <Waterfall monthly={p.monthly} />
       <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} preview={(text) => {
@@ -68,10 +71,10 @@ function Debts() {
       <Fold title="Compare strategies and savings shares">
       <div className="grid">
         <Card title="Strategies compared">
-          <Table rows={p.strategies} keyOf={(s: any) => s.strategy} columns={[{ head: 'Strategy', cell: (s: any) => <>{STRATEGY[s.strategy]}{s.strategy === p.chosen.strategy && ' ✓'}</> }, { head: 'Debt-free', cell: (s: any) => dateText(s.debtFree) }, { head: 'Interest', num: true, cell: (s: any) => money(s.interest) }]} />
+          <Table rows={p.strategies} keyOf={(s: any) => s.strategy} columns={[{ head: 'Strategy', cell: (s: any) => <>{STRATEGY[s.strategy]}{s.strategy === p.chosen.strategy && ' ✓'}</> }, { head: 'Debt-free', cell: (s: any) => dateText(s.debtFree) }, { head: 'Interest', num: true, cell: (s: any) => (clears(p, s) ? money(s.interest) : '—') }]} />
         </Card>
         <Card title="Save or repay: where spare money goes">
-          <Table rows={p.shares} keyOf={(s: any) => String(s.savingsShareBp)} columns={[{ head: 'To savings', cell: (s: any) => pct(s.savingsShareBp) }, { head: 'Debt-free', cell: (s: any) => dateText(s.debtFree) }, { head: 'Interest', num: true, cell: (s: any) => money(s.interest) }, { head: 'Saved in a year', num: true, cell: (s: any) => money(s.savingsAfterYear) }]} />
+          <Table rows={p.shares} keyOf={(s: any) => String(s.savingsShareBp)} columns={[{ head: 'To savings', cell: (s: any) => pct(s.savingsShareBp) }, { head: 'Debt-free', cell: (s: any) => dateText(s.debtFree) }, { head: 'Interest', num: true, cell: (s: any) => (clears(p, s) ? money(s.interest) : '—') }, { head: 'Saved in a year', num: true, cell: (s: any) => money(s.savingsAfterYear) }]} />
           <p className="muted">More to savings keeps cash available but costs interest. Investment returns and tax effects are not included in this comparison.</p>
         </Card>
       </div>
@@ -104,7 +107,7 @@ function Allocate() {
   return (
     <Card title="What would an extra amount each month do?">
       <div className="filters"><label>Extra per month ($)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label><button onClick={compare} disabled={!cents}>Compare</button></div>
-      {!!rows.length && <Table rows={rows} keyOf={(r) => r.name} columns={[{ head: 'Choice', cell: (r) => r.name }, { head: 'Debt-free', cell: (r) => r.debtFree ?? '—' }, { head: 'Interest ahead', num: true, cell: (r) => money(r.interest) }, { head: 'Interest avoided', num: true, cell: (r) => money(r.saved) }, { head: 'Savings in a year', num: true, cell: (r) => money(r.savings) }]} />}
+      {!!rows.length && <Table rows={rows} keyOf={(r) => r.name} columns={[{ head: 'Choice', cell: (r) => r.name }, { head: 'Debt-free', cell: (r) => r.debtFree ?? '—' }, { head: 'Interest ahead', num: true, cell: (r) => (r.debtFree ? money(r.interest) : '—') }, { head: 'Interest avoided', num: true, cell: (r) => (r.debtFree && rows[0].debtFree ? money(r.saved) : '—') }, { head: 'Savings in a year', num: true, cell: (r) => money(r.savings) }]} />}
       <p className="muted">Trade-offs: money sent to debt earns its interest rate{debt ? ` (up to ${pct(debt.terms.aprBp)} on ${debt.name})` : ''} but cannot be spent in an emergency. Retirement contributions{retire.length ? '' : ' (no plan recorded)'} may earn an employer match and lower tax; see Plan, Taxes for the match you may be missing. These estimates assume unchanged rates and spending.</p>
     </Card>
   )

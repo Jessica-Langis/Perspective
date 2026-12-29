@@ -1,6 +1,7 @@
 # Handoff
 
-State on 28 December 2026.
+State on 28 December 2026. Spending intelligence (29 December) is on a branch and
+unpublished; review it first (SPENDING_INTELLIGENCE.md).
 
 1. **Overview:** web rebuild of the household finance app; records in your Google
    account; runs on phone and computer. Live and published from `main`.

@@ -7,6 +7,7 @@ import { debtsOwed } from '../logic/debtpay.ts'
 import { coverage as statements } from '../logic/documents.ts'
 import { spendingChanges } from '../logic/home.ts'
 import { safeId } from '../logic/insights.ts'
+import { ledger } from '../logic/spending.ts'
 import { categoriseOps, finishOps, lastReview, sinceLast, uncategorised, type Kind } from '../logic/review.ts'
 import { categorySide, moneySide } from '../logic/rules.ts'
 import { useApp } from '../ui/app.tsx'
@@ -103,8 +104,11 @@ function Changed() {
   const { db, a, today } = useApp()
   const spent = spendingChanges(db, today)
   const last = a.wealth.history.at(-2), net = a.wealth.totals.net
+  const { state } = ledger(db, a, today)
+  const gaps = spent ? [spent.prior, spent.month].filter((m) => state(m).state !== 'complete') : []
   return (
     <ul className="lines">
+      {gaps.map((m) => <li key={m}><span className="warn">▲ {monthName(m)} may be incomplete ({state(m).why.replace(/\.$/, '')}), so this comparison may mislead.</span></li>)}
       {spent ? <><li><span>Spending in {monthName(spent.month)}</span><b>{money(spent.total)}</b></li>
         <li><span>Against {monthName(spent.prior)}</span><b>{spent.total >= spent.before ? '▲' : '▼'} {money(Math.abs(spent.total - spent.before))}</b></li>
         {spent.changes.map((c) => <li key={c.name}><span>— {c.name}</span><b>{c.now > c.before ? '▲' : '▼'} {money(Math.abs(c.now - c.before))}</b></li>)}</> : <li><span>Two full months of spending are needed to compare.</span></li>}

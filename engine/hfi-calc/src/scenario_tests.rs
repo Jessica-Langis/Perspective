@@ -259,3 +259,24 @@ fn a_purchase_that_adds_an_asset_and_investing_do_not_count_money_twice() {
     );
     assert!(out[3].horizons[2].brokerage > 0);
 }
+
+#[test]
+fn a_new_loans_payment_is_no_longer_free_to_direct() {
+    let loan = Change {
+        loan_months: 12,
+        ..change(Kind::Financed, "2027-02-01", 1_200_000)
+    };
+    let out = compare_with(&[scenario("loan", loan)]);
+    let spare = |r: usize, months: i64| {
+        out[r]
+            .horizons
+            .iter()
+            .find(|h| h.months == months)
+            .expect("horizon")
+            .spare_per_month
+    };
+    // 1,200,000 at no interest over 12 months.
+    assert_eq!(spare(0, 6) - spare(1, 6), 100_000);
+    // Once repaid it is free again.
+    assert_eq!(spare(0, 24), spare(1, 24));
+}

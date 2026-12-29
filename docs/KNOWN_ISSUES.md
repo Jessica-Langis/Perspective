@@ -11,6 +11,14 @@ Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
   arrives early and is forecast again.
 - A goal is netted off a planned cost only when linked to it on the goal itself.
 
+From the spending intelligence work:
+
+- On a phone, "Where our money goes" is one scroll down.
+- Whether a month is complete is judged from account activity and can be wrong.
+- "Unexpected" spending is recognised only by a tag.
+- A year-over-year change shows only for slow recurring growth (needs 15 months).
+- Not checked: real phone, screen reader, contrast measurement, live Google, timed use.
+
 Earlier:
 
 - Refusal of an unlisted account, roles, a second device, the Drive Inbox check
@@ -28,8 +36,6 @@ Earlier:
 - Sign-in attempt limits are shared by everyone, so junk requests can delay sign-in.
 - Debt plan dates ignore planned monthly investing (see FINANCIAL_CALCULATIONS).
 - Typing an entry after its bank line was imported still records it twice.
-- In What if, "Free to direct" leaves out a new loan's payment (the payment is
-  stated in the scenario's notes).
 - Records duplicated by an earlier date correction are not removed automatically.
 - The bill-matching window and tax reserve account cannot be set in the app.
 - Money → Activity is not grouped by day; the transaction list, net worth and
