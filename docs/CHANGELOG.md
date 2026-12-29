@@ -1,5 +1,10 @@
 # Changelog
 
+## 28 December 2026, chart dates
+
+- The dates under charts, and the table and report dates missed earlier, read
+  "Mon, Dec 28" or "Apr 2026".
+
 ## 28 December 2026, message dates
 
 - Dates inside "What needs attention" and the briefing read "Wed, Nov 18".

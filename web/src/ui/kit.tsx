@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { money } from '../data/format.ts'
+import { money, dateText } from '../data/format.ts'
 
 export const Card = ({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) => (
   <section className={`card ${className}`}>
@@ -72,7 +72,7 @@ export function Bars({ items, format = (v: number) => money(v), onPick, picked }
     <ul className="bars">{items.map((i) => (
       <li key={i.key}>
         <button disabled={!onPick} aria-pressed={picked?.includes(i.key)} onClick={() => onPick?.(i.key)}>
-          <span className="name">{i.key}</span><span className="value">{format(i.value)}</span>
+          <span className="name">{dateText(i.key)}</span><span className="value">{format(i.value)}</span>
           <span className="track"><span className={i.value < 0 ? 'fill neg' : 'fill'} style={{ width: `${(Math.abs(i.value) / max) * 100}%` }} />{i.mark ? <span className="mark" style={{ left: `${(i.mark / max) * 100}%` }} title={`Target ${format(i.mark)}`} /> : null}</span>
         </button>
       </li>))}</ul>
@@ -92,7 +92,7 @@ export function LineChart({ series, labels, height = 180 }: { series: { name: st
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} className="zero" />
         {series.map((s, k) => <polyline key={s.name} className={`s${k}`} points={s.points.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />)}
       </svg>
-      <figcaption><span>{labels[0]}</span><span className="legend">{series.map((s, k) => <span key={s.name} className={`s${k}`}>{s.name} {money(s.points.at(-1)!)}</span>)}</span><span>{labels.at(-1)}</span></figcaption>
+      <figcaption><span>{dateText(labels[0])}</span><span className="legend">{series.map((s, k) => <span key={s.name} className={`s${k}`}>{s.name} {money(s.points.at(-1)!)}</span>)}</span><span>{dateText(labels.at(-1))}</span></figcaption>
     </figure>
   )
 }

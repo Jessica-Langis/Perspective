@@ -217,7 +217,7 @@ function BudgetTab() {
         <Records title="Baseline take-home (your own figure)" collection="baselines" rows={list(db, 'baselines')} fresh={() => ({ fromMonth: today.slice(0, 7), per: 'biweekly' })}
           preview={(text) => <MonthlyPreview text={text} />}
           prepare={(v) => { if (!(v.payAmount > 0)) throw new Error('Enter the take-home amount.'); return { ...v, id: v.fromMonth, amount: monthlyFrom(v.payAmount, v.per) } }}
-          empty="Worked out from paychecks of jobs not marked supplemental." columns={[{ head: 'From', cell: (r) => r.fromMonth }, { head: 'Monthly', num: true, cell: (r) => money(r.amount) }]}
+          empty="Worked out from paychecks of jobs not marked supplemental." columns={[{ head: 'From', cell: (r) => dateText(r.fromMonth) }, { head: 'Monthly', num: true, cell: (r) => money(r.amount) }]}
           fields={(r) => { Object.assign(r, { per: r.per ?? 'monthly', payAmount: r.payAmount ?? r.amount }); return [{ k: 'fromMonth', label: 'From month', type: 'month' }, { k: 'per', label: 'Take-home is', type: 'select', options: [['weekly', 'Weekly'], ['biweekly', 'Every two weeks'], ['semimonthly', 'Twice a month'], ['monthly', 'Monthly'], ['year', 'A year']] }, { k: 'payAmount', label: 'Take-home amount', type: 'money', optional: true }] }} />
       </div>
       <Card title="Paycheck by paycheck">

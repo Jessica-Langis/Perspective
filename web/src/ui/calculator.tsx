@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { engine } from '../engine.ts'
 import { list, toWorld, uid, type Rec } from '../data/model.ts'
-import { money, addDays, monthName } from '../data/format.ts'
+import { money, addDays, monthName, dateText } from '../data/format.ts'
 import { annualGross, buildJob, payDays, perPeriod, type Change } from '../logic/pay.ts'
 import { assertUnchanged } from '../logic/entry.ts'
 import { useApp } from './app.tsx'
@@ -160,7 +160,7 @@ export function Jobs() {
     <Card title="Jobs" aside={canEdit && <button onClick={() => setOpen('new')}>Add pay</button>}>
       <Table rows={list(db, 'jobs')} keyOf={(r) => r.id} onRow={canEdit ? setOpen : undefined} empty="No jobs yet. Add pay to start."
         columns={[
-          { head: 'Employer', cell: (r: any) => <>{r.employer}{r.supplemental && <span className="tag">Extra job</span>}{r.endDate && <span className="muted"> ends {r.endDate}</span>}</> },
+          { head: 'Employer', cell: (r: any) => <>{r.employer}{r.supplemental && <span className="tag">Extra job</span>}{r.endDate && <span className="muted"> ends {dateText(r.endDate)}</span>}</> },
           { head: 'Who', cell: (r: any) => db.people.get(r.personId)?.name },
           { head: 'Gross per pay', num: true, cell: (r: any) => money(r.grossPerPay, true) },
           { head: 'A year', num: true, cell: (r: any) => money(annualGross(r.payBasis ? r : { ...r, payBasis: 'paycheck' })) },

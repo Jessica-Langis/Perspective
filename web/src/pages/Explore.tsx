@@ -57,10 +57,10 @@ export default function Explore() {
         </div>
         <details className="slicers"><summary>Slicers{active.length ? ` (${active.length} on)` : ''}</summary>
           <div className="slicer-grid">{DIMENSIONS.map(([dim, name]) => { const values = [...new Set(all.map((r) => String(r[dim])))].sort(); return values.length > 1 ? (
-            <fieldset key={dim}><legend>{name}</legend><div>{values.slice(0, 80).map((x) => <label key={x} className="check"><input type="checkbox" checked={f.pick[dim]?.includes(x) ?? false} onChange={() => toggle(dim, x)} />{x}</label>)}</div></fieldset>) : null })}</div>
+            <fieldset key={dim}><legend>{name}</legend><div>{values.slice(0, 80).map((x) => <label key={x} className="check"><input type="checkbox" checked={f.pick[dim]?.includes(x) ?? false} onChange={() => toggle(dim, x)} />{dateText(x)}</label>)}</div></fieldset>) : null })}</div>
         </details>
         </Fold>
-        {!!(active.length || f.from || f.search) && <div className="chips">{active.map(([k, x]) => <button key={k + x} className="chip on" onClick={() => toggle(k, x)}>{label(k)}: {x} ✕</button>)}
+        {!!(active.length || f.from || f.search) && <div className="chips">{active.map(([k, x]) => <button key={k + x} className="chip on" onClick={() => toggle(k, x)}>{label(k)}: {dateText(x)} ✕</button>)}
           {f.from && <button className="chip on" onClick={() => setFilter({ from: '', to: '' })}>{dateText(f.from)} to {dateText(f.to)} ✕</button>}
           <button className="quiet" onClick={() => set({ filters: { pick: {} } })}>Clear all</button></div>}
       </Card>
@@ -84,8 +84,8 @@ export default function Explore() {
         <Card title={`${MEASURES[v.m]} by ${label(v.rows)}${v.cols ? ` across ${label(v.cols)}` : ''}`}
           aside={canEdit && <button className="quiet" onClick={() => { const name = prompt('Name this view'); if (name) { const id = uid(); void run(() => store.apply([{ c: 'savedViews', id, v: { id, name: name.slice(0, 60), view: v } }], 'Save view'), 'View saved') } }}>Save view</button>}>
           <Table rows={table.body} keyOf={(r) => r.key} onRow={(r) => setDrill({ title: r.key, rows: rows.filter((x) => String(x[v.rows]) === r.key) })}
-            columns={[{ head: label(v.rows), cell: (r) => r.key, sort: (r) => r.key },
-              ...table.cols.map((c, i) => ({ head: c, num: true, cell: (r: any) => show(r.cells[i]), sort: (r: any) => r.cells[i] ?? 0 })),
+            columns={[{ head: label(v.rows), cell: (r) => dateText(r.key), sort: (r) => r.key },
+              ...table.cols.map((c, i) => ({ head: dateText(c), num: true, cell: (r: any) => show(r.cells[i]), sort: (r: any) => r.cells[i] ?? 0 })),
               { head: 'Total', num: true, cell: (r: any) => <b>{show(r.total)}</b>, sort: (r: any) => r.total ?? 0 },
               ...(v.rows === 'category' && v.m === 'spending' && !v.cols && f.pick.month?.length === 1 ? [{ head: 'Budget variance', num: true, cell: (r: any) => (budgetBy.get(r.key) ? <span className={r.total > budgetBy.get(r.key)! ? 'bad' : 'good'}>{money(budgetBy.get(r.key)! - r.total)}</span> : '—') }] : [])]} />
           <p className="muted">Tap a row for its transactions. Transfers are excluded; receipt items never add to totals.</p>
@@ -99,7 +99,7 @@ export default function Explore() {
         </Card>
         </Fold>}
       </> : <Card><Empty>No records match these filters.</Empty></Card>}
-      {drill && <Sheet title={drill.title} onClose={() => setDrill(null)}>
+      {drill && <Sheet title={dateText(drill.title)} onClose={() => setDrill(null)}>
         <Table rows={drill.rows} keyOf={(r) => r.txnId + r.category} columns={[{ head: 'Date', cell: (r) => dateText(r.date), sort: (r) => r.date }, { head: 'Merchant', cell: (r) => r.merchant }, { head: 'Amount', num: true, cell: (r) => money(r.amount, true), sort: (r) => r.amount }]} />
         <button onClick={() => go(`money?ids=${drill.rows.slice(0, 60).map((r) => r.txnId).join(',')}`)}>Open these in Money</button>
       </Sheet>}

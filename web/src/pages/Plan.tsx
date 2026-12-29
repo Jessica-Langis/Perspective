@@ -109,7 +109,7 @@ function PayTax() {
   return (
     <>
       <div className="stats">
-        <Stat label={`Federal tax estimate ${lim.year}`} value={money(t.totalTax)} note={t.supported ? `Rules ${t.ruleVersion}, checked ${t.verifiedOn}` : 'Year not supported'} />
+        <Stat label={`Federal tax estimate ${lim.year}`} value={money(t.totalTax)} note={t.supported ? `Rules ${t.ruleVersion}, checked ${dateText(t.verifiedOn)}` : 'Year not supported'} />
         {provisional
           ? <Stat label={provisional.estimate < 0 ? 'Refund, provisional' : 'Still to pay, provisional'} value={money(Math.abs(provisional.estimate))} note={provisional.note} tone="warn" />
           : <Stat label={t.balance !== null && t.balance < 0 ? 'Projected refund' : 'Projected still to pay'} value={t.balance === null ? 'Unknown' : money(Math.abs(t.balance))} />}
