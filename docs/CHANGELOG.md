@@ -1,5 +1,9 @@
 # Changelog
 
+## 29 December 2026, goals and balances
+
+- Home's Goals shows when an account holds less than its goals claim.
+
 ## 29 December 2026, goals in "Can we afford?"
 
 - A comparison shows when each goal is reached, with and without the change.
