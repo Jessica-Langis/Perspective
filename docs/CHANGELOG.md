@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, debt-free date
+
+- A debt paid only as required, such as a mortgage, no longer hides when the other
+  debts are cleared: Plan and the briefing give both dates.
+
 ## 29 December 2026, Needs you
 
 - Shorter messages, each with a button that goes where it is fixed. Purchases filed

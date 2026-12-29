@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
-import { conditions, hasWealth } from '../logic/home.ts'
+import { debtsBesides, conditions, hasWealth } from '../logic/home.ts'
 import { Waterfall } from '../ui/monthly.tsx'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, Fold, typed, type Field } from '../ui/kit.tsx'
@@ -14,13 +14,14 @@ const STRATEGY: Record<string, string> = { avalanche: 'Highest rate first', snow
 
 function Goals() {
   const { db, a } = useApp()
-  const p = a.plan, known = hasWealth(db)
+  const p = a.plan, known = hasWealth(db), besides = known && p.totalDebt ? debtsBesides(p) : null
   return (
     <>
       <div className="stats">
         <Stat label="Free to direct" value={money(p.monthly?.free ?? null)} note={p.gap > 0 ? `${money(p.gap)} short each month` : 'a month, to debt and savings'} tone={p.gap > 0 ? 'bad' : undefined} />
         <Stat label="Total debt" value={known ? money(p.totalDebt) : 'Unknown'} note={known ? undefined : 'no balances entered'} />
-        <Stat label="Debt-free" value={!known ? 'Not yet known' : !p.totalDebt ? 'No debt' : p.chosen.debtFree ? dateText(p.chosen.debtFree) : 'Not yet known'} note={STRATEGY[p.chosen.strategy]} />
+        <Stat label={besides ? `Debt-free except ${besides.kept}` : 'Debt-free'} value={!known ? 'Not yet known' : !p.totalDebt ? 'No debt' : besides ? dateText(besides.date) : p.chosen.debtFree ? dateText(p.chosen.debtFree) : 'Not yet known'}
+          note={besides && p.chosen.debtFree ? `everything by ${dateText(p.chosen.debtFree)}` : STRATEGY[p.chosen.strategy]} />
         <Stat label="Interest ahead" value={known ? money(p.chosen.interest) : 'Unknown'} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
       </div>
       <Waterfall monthly={p.monthly} />
