@@ -5,7 +5,7 @@
 | Check | Result |
 |---|---|
 | `cargo test --release` | hfi-calc 106 passed, 1 ignored; hfi-ledger 16; facade 1 |
-| `npm test` | 162 passed (21 files), including 20 spending scenarios |
+| `npm test` | 162 passed (21 files), including 19 spending tests that cover the 20 scenarios |
 | `tsc --noEmit`, `npm run build`, `npm run check:public` | pass |
 | Browser run, 1366×850 and 375×812 | pass: drill-through, return, no sideways scroll, no console errors, no Home button under 24 px |
 | Home analysis time | 32 ms at 1,000 entries, 52 ms at 5,000 (engine 42 and 88 ms) |
