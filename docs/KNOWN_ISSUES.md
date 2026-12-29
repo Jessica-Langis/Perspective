@@ -1,5 +1,19 @@
 # Known issues
 
+Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
+
+- A payment above a debt's required amount, with no schedule, is also counted as
+  everyday spending. So is a bill whose amount changed and whose entry has no category.
+- Budget's paycheck-by-paycheck table leaves out bills that have no category target.
+- Loan payments filed under a spending category before 29 December 2026 are not
+  converted; loan interest on imports is an estimate, so compare with statements.
+- Pay split between accounts, or far from the usual amount, is not recognised when it
+  arrives early and is forecast again.
+- "Extra-job pay this month" counts entered paystubs only.
+- Three different monthly figures can be shown for money to set aside.
+
+Earlier:
+
 - Refusal of an unlisted account, roles, a second device, the Drive Inbox check
   and backup/restore are not confirmed on the live app.
 - Offline support does not register in the Claude desktop app's built-in browser; on the

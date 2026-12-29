@@ -1,5 +1,27 @@
 # Changelog
 
+## 29 December 2026, nothing entered
+
+- Before anything is recorded, screens read Unknown or say what to add, not $0, "Met"
+  or a debt-free date.
+
+## 29 December 2026, pay received early
+
+- Pay already deposited is no longer forecast again, and today's pay shows as coming
+  until it arrives.
+
+## 29 December 2026, loan and card payments
+
+- Imported payments to a loan or card now reduce what is owed. Loan payments are split
+  into principal, estimated interest and escrow.
+- An unnamed entry can be recorded as a payment to a debt in the review.
+
+## 29 December 2026, bills counted once
+
+- A bill no longer removes its whole category from everyday spending, and is no longer
+  counted twice when its category is missing or differs from the bank entry.
+- "Left from regular pay", coverage and the forecasts may read lower than before.
+
 ## 28 December 2026, chart dates
 
 - The dates under charts, and the table and report dates missed earlier, read

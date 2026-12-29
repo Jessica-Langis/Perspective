@@ -1,0 +1,90 @@
+// Bank entries that pay a card or loan. The part that pays the debt is a transfer,
+// so the balance falls and it is not counted as spending a second time.
+import { addDays, dayGap } from '../data/format.ts'
+import { list, OPENING, type DB, type Op, type Txn } from '../data/model.ts'
+import { merchantKey } from './rules.ts'
+
+type Posting = Txn['postings'][number]
+export type Payment = { postings: Posting[]; principal: number; interest: number; escrow: number }
+
+const PAYS = /payment|pmt|\bpay\b|loan|mortgage|mtg|card|crd|epay|autopay|transfer/i
+
+export const owedOn = (db: DB, debtId: string) =>
+  -(list(db, 'txns') as Txn[]).filter((t) => !t.voided).flatMap((t) => t.postings)
+    .filter((p) => p.accountId === debtId).reduce((n, p) => n + p.amount, 0)
+
+export const debtsOwed = (db: DB) =>
+  list(db, 'accounts').filter((a) => a.kind === 'liability' && !a.closed && owedOn(db, a.id) > 0)
+
+const kind = (db: DB, p: Posting) => db.accounts.get(p.accountId)?.kind
+
+/** The debt this money out of a bank account pays, only when exactly one fits. */
+export function debtFor(db: DB, sourceId: string, amount: number, date: string, description: string): string | null {
+  if (amount >= 0 || db.accounts.get(sourceId)?.kind !== 'asset') return null
+  const debts = debtsOwed(db).map((a) => a.id as string)
+  const only = (ids: string[]) => ([...new Set(ids)].length === 1 ? ids[0] : null)
+
+  // The same payee paid a debt before.
+  const key = merchantKey(description)
+  const before = !key ? [] : (list(db, 'txns') as Txn[])
+    .filter((t) => !t.voided && merchantKey(t.description) === key)
+    .flatMap((t) => (t.postings.some((p) => kind(db, p) === 'asset') ? t.postings.filter((p) => p.amount > 0 && debts.includes(p.accountId)) : [])
+      .map((p) => ({ id: p.accountId, size: -(t.postings.find((q) => kind(db, q) === 'asset')!.amount) })))
+  if (before.length) return only(before.map((b) => b.id)) ?? only(before.filter((b) => b.size === -amount).map((b) => b.id))
+
+  if (!PAYS.test(description)) return null
+  // Else the exact amount the debt asks for, near the day it is due.
+  const near = (day: number) => {
+    const apart = Math.abs(Number(date.slice(8)) - day)
+    return Math.min(apart, 31 - apart) <= 5
+  }
+  return only(debts.filter((id) => {
+    const terms = db.debtTerms.get(id)
+    const scheduled = list(db, 'schedules').some((s) => s.kind === 'payment' && s.liabilityId === id && s.amount === -amount &&
+      (s.every !== 'month' || near(Number(String(s.firstDate).slice(8)))))
+    return scheduled || (!!terms && ((terms.minimum === -amount && terms.dueDay > 0 && near(terms.dueDay)) ||
+      (terms.statementBalance === -amount && !!terms.statementDue && Math.abs(dayGap(date, terms.statementDue)) <= 10)))
+  }))
+}
+
+/**
+ * The other side of a debt payment. A loan payment also carries interest and
+ * escrow, which are spending; the interest is estimated from the rate.
+ */
+export function payment(db: DB, debtId: string, amount: number, owed = owedOn(db, debtId)): Payment {
+  const paid = -amount
+  const loan = db.accounts.get(debtId)?.subtype === 'loan'
+  const terms = db.debtTerms.get(debtId)
+  let interest = loan && terms?.aprBp ? Math.min(paid, Math.round((Math.max(owed, 0) * terms.aprBp) / 120000)) : 0
+  const escrow = loan ? Math.min(paid - interest, terms?.escrow ?? 0) : 0
+  let principal = paid - interest - escrow
+  // More than is owed cannot come off the loan.
+  if (loan && principal > Math.max(owed, 0)) { interest += principal - Math.max(owed, 0); principal = Math.max(owed, 0) }
+  const scheduled = list(db, 'schedules').find((s) => s.kind === 'payment' && s.liabilityId === debtId)?.categoryId
+  const escrowTo = db.accounts.get(scheduled)?.kind === 'expense' ? scheduled : 'housing'
+  return {
+    principal, interest, escrow,
+    postings: [
+      { accountId: debtId, amount: principal },
+      { accountId: 'interest', amount: interest },
+      { accountId: escrowTo, amount: escrow },
+    ].filter((p) => p.amount !== 0),
+  }
+}
+
+/**
+ * A payment dated on or before the debt's entered balance is already inside it:
+ * the balance moves back before the payment, so it is not taken off twice.
+ */
+export function openingMoves(db: DB, paid: { debtId: string; date: string; principal: number }[]): { op: Op; before: Txn }[] {
+  return [...new Set(paid.map((p) => p.debtId))].flatMap((debtId) => {
+    const opening = db.txns.get(`open-${debtId}`) as Txn | undefined
+    if (!opening || opening.voided) return []
+    const older = paid.filter((p) => p.debtId === debtId && p.date <= opening.date && p.principal > 0)
+    if (!older.length) return []
+    const held = opening.postings.find((p) => p.accountId === debtId)!.amount
+    const next = held - older.reduce((n, p) => n + p.principal, 0)
+    const date = addDays(older.map((p) => p.date).sort()[0], -1)
+    return [{ before: opening, op: { c: 'txns', id: opening.id, v: { ...opening, date, postings: [{ accountId: debtId, amount: next }, { accountId: OPENING, amount: -next }] } } as Op }]
+  })
+}

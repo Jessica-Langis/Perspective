@@ -39,17 +39,24 @@ export function coverage(a: any) {
   return required ? { baseline, required, bp: Math.round((baseline * 10000) / required) } : null
 }
 
-/** What has to be true before extra work is optional; null means unknown. */
-export function conditions(a: any, money: (c: number | null) => string): [string, boolean | null, string][] {
+/** Some checking or cash account has a balance or entries to forecast from. */
+export const hasCash = (db: DB) => [...db.txns.values()].some((t: any) => !t.voided && t.postings.some((p: any) => ['checking', 'cash'].includes(db.accounts.get(p.accountId)?.subtype)))
+
+/**
+ * What has to be true before extra work is optional; null means unknown.
+ * Nothing is met just because nothing has been entered about it.
+ */
+export function conditions(db: DB, a: any, money: (c: number | null) => string): [string, boolean | null, string][] {
   const p = a.plan, baseline = a.budget.baseline, c = coverage(a)
   const required = p.spendingKnown ? p.feasibility.spending + p.feasibility.minimums + p.taxFundingAlone : null
   const goalNeed = p.chosen.goals.filter((g: any) => g.allocated < g.target).reduce((n: number, g: any) => n + (g.requiredPerMonth ?? 0), 0)
   const monthly = p.spendingKnown ? p.feasibility.spending + p.feasibility.minimums : 0
+  const known = hasWealth(db), goals = db.buckets.size > 0, owedTax = a.taxReserve.totalGap
   return [
     ['Regular pay covers ordinary spending, required payments and tax', c === null ? null : baseline >= required!, baseline === null ? 'Regular take-home unknown' : `${money(baseline)} against ${money(required)}`],
-    ['Regular pay also funds dated savings goals', c === null ? null : baseline >= required! + goalNeed, `Goals need ${money(goalNeed)} a month`],
-    ['Emergency reserve covers three months', p.spendingKnown ? a.wealth.totals.liquid >= 3 * monthly : null, `${monthly ? (a.wealth.totals.liquid / monthly).toFixed(1) : 'Unknown'} months of liquid money`],
-    ['Tax reserve covers what is entered as owed', a.taxReserve.totalGap === 0, a.taxReserve.totalGap ? `${money(a.taxReserve.totalGap)} short` : 'Covered'],
-    ['No debt costing more than 8%', p.debts.some((d: any) => !d.terms) ? null : !p.debts.some((d: any) => !d.terms.payInFull && d.terms.aprBp > 800), 'High-rate debt first'],
+    ['Regular pay also funds dated savings goals', c === null || !goals ? null : baseline >= required! + goalNeed, goals ? `Goals need ${money(goalNeed)} a month` : 'No savings goals entered'],
+    ['Emergency reserve covers three months', known && p.spendingKnown && monthly ? a.wealth.totals.liquid >= 3 * monthly : null, known && monthly ? `${(a.wealth.totals.liquid / monthly).toFixed(1)} months of liquid money` : 'Needs balances and usual spending'],
+    ['Tax reserve covers what is entered as owed', owedTax ? false : db.taxItems.size ? true : null, owedTax ? `${money(owedTax)} short` : db.taxItems.size ? 'Covered' : 'No tax amounts entered'],
+    ['No debt costing more than 8%', !known || p.debts.some((d: any) => !d.terms) ? null : !p.debts.some((d: any) => !d.terms.payInFull && d.terms.aprBp > 800), known ? 'High-rate debt first' : 'No balances entered'],
   ]
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { addDays, money, monthName, dateText } from '../data/format.ts'
 import { list, type Txn } from '../data/model.ts'
 import { differences } from '../logic/balances.ts'
+import { debtsOwed } from '../logic/debtpay.ts'
 import { coverage as statements } from '../logic/documents.ts'
 import { spendingChanges } from '../logic/home.ts'
 import { buildInsights, safeId } from '../logic/insights.ts'
@@ -32,17 +33,19 @@ function Unnamed() {
   const { db, store, canEdit, run } = useApp()
   const rows = uncategorised(db)
   const choices = (t: Txn) => list(db, 'accounts').filter((x) => x.kind === ((moneySide(db, t)?.amount ?? 0) > 0 ? 'income' : 'expense') && !x.closed && !x.id.startsWith('uncategorized'))
+  const paysDebt = (t: Txn) => ((moneySide(db, t)?.amount ?? 0) < 0 && db.accounts.get(moneySide(db, t)!.accountId)?.kind === 'asset' ? debtsOwed(db) : [])
   const name = (t: Txn, categoryId: string) => {
     const ops = categoriseOps(store.db, t.id, categoryId)
-    void run(() => store.apply(ops, 'Categorise'), ops.length > 1 ? `Named ${ops.length} entries from this payee` : 'Named')
+    const named = ops.filter((o) => !o.id.startsWith('open-')).length
+    void run(() => store.apply(ops, 'Categorise'), named > 1 ? `Named ${named} entries from this payee` : 'Named')
   }
-  if (!rows.length) return <p className="good">✓ Everything has a category.</p>
+  if (!rows.length) return db.txns.size ? <p className="good">✓ Everything has a category.</p> : <Empty>No entries yet.</Empty>
   return (
     <>
       <p className="muted">{rows.length} to name. Choosing one also names the others from the same payee.</p>
       <ul className="lines">{rows.slice(0, 10).map((t) => <li key={t.id}>
         <span>{t.description}<br /><small>{dateText(t.date)} · {money(moneySide(db, t)?.amount ?? 0, true)}</small></span>
-        {canEdit && <select aria-label={`Category for ${t.description}`} value="" onChange={(e) => name(t, e.target.value)}><option value="">Category…</option>{choices(t).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
+        {canEdit && <select aria-label={`Category for ${t.description}`} value="" onChange={(e) => name(t, e.target.value)}><option value="">Category…</option>{choices(t).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{paysDebt(t).map((x) => <option key={x.id} value={x.id}>Payment to {x.name}</option>)}</select>}
       </li>)}</ul>
     </>
   )
@@ -64,7 +67,7 @@ function Statements() {
   const behind = statements(db, today).map((c) => ({ name: c.account.name as string, months: c.missing.filter((m) => m < today.slice(0, 7)) })).filter((c) => c.months.length)
   return (
     <>
-      {behind.length ? <ul className="lines">{behind.map((c) => <li key={c.name}><span>{c.name}<br /><small>nothing for {c.months.map(monthName).join(', ')}</small></span></li>)}</ul> : <p className="good">✓ No month is missing from your bank and card accounts.</p>}
+      {behind.length ? <ul className="lines">{behind.map((c) => <li key={c.name}><span>{c.name}<br /><small>nothing for {c.months.map(monthName).join(', ')}</small></span></li>)}</ul> : db.batches.size ? <p className="good">✓ No month is missing from your bank and card accounts.</p> : <Empty>No statements have been imported yet.</Empty>}
       <p className="muted">Import last month's statements, then come back: your place is kept.</p>
       <button className="quiet" onClick={() => go('documents')}>Open Documents</button>
     </>
@@ -80,7 +83,7 @@ function Balances() {
   const off = differences(db)
   return (
     <>
-      {behind.length ? <><p>{behind.length} not updated or checked this month:</p><ul className="lines">{behind.map((r) => <li key={r.id}><span>{r.name}</span><span className="muted">{r.when ? `last ${dateText(r.when)}` : 'never'}</span></li>)}</ul></> : <p className="good">✓ Every balance was updated or checked this month.</p>}
+      {behind.length ? <><p>{behind.length} not updated or checked this month:</p><ul className="lines">{behind.map((r) => <li key={r.id}><span>{r.name}</span><span className="muted">{r.when ? `last ${dateText(r.when)}` : 'never'}</span></li>)}</ul></> : rows.length ? <p className="good">✓ Every balance was updated or checked this month.</p> : <Empty>No balances entered yet.</Empty>}
       {off.map((d) => <p key={d.id} className="warn">{d.name} differs from its statement by {money(Math.abs(d.difference), true)}.</p>)}
       <BalancesButton />
     </>
@@ -92,7 +95,7 @@ function BillChanges() {
   const changed = useMemo(() => buildInsights(db, a, today).filter((i) => i.id.startsWith('price-')), [db, a, today])
   return (
     <>
-      {changed.length ? <ul className="lines">{changed.map((i) => <li key={i.id}><span>{i.title}<br /><small>{i.why}</small></span></li>)}</ul> : <p className="good">✓ No repeating charge went up.</p>}
+      {changed.length ? <ul className="lines">{changed.map((i) => <li key={i.id}><span>{i.title}<br /><small>{i.why}</small></span></li>)}</ul> : db.txns.size ? <p className="good">✓ No repeating charge went up.</p> : <Empty>Nothing recorded to compare yet.</Empty>}
       {a.cash.duplicates.map((d: any) => <p key={d.scheduleId} className="warn">“{d.name}” looks like pay already counted from {d.employer}.</p>)}
       <button className="quiet" onClick={() => go('money?tab=Income and bills')}>Open bills</button>
     </>

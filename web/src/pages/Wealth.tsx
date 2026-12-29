@@ -13,7 +13,7 @@ function NetWorth() {
   const targets: [string, string][] = [...list(db, 'assets').map((x): [string, string] => [x.id, x.name]), ...list(db, 'accounts').filter((x) => ['retirement', 'investment'].includes(x.subtype)).map((x): [string, string] => [x.id, x.name])]
   return (
     <>
-      <div className="stats"><Stat label="Net worth" value={total(w.totals.net)} /><Stat label="Liquid" value={total(w.totals.liquid)} /><Stat label="Retirement" value={money(w.totals.retirement)} /><Stat label="Property and other" value={money(w.totals.property)} /><Stat label="Debts" value={money(w.totals.debts)} /></div>
+      <div className="stats"><Stat label="Net worth" value={total(w.totals.net)} /><Stat label="Liquid" value={total(w.totals.liquid)} /><Stat label="Retirement" value={total(w.totals.retirement)} /><Stat label="Property and other" value={total(w.totals.property)} /><Stat label="Debts" value={total(w.totals.debts)} /></div>
       <Card title="Over time"><LineChart series={[{ name: 'Net worth', points: w.history.map((h: any) => h.net) }, { name: 'Debts', points: w.history.map((h: any) => h.debts) }]} labels={[w.history[0]?.date, w.history.at(-1)?.date]} /></Card>
       <Card title="What you own and owe">
         <Table rows={w.lines} keyOf={(l: any) => l.id} columns={[{ head: 'Name', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Group', cell: (l: any) => l.group }, { head: 'As of', cell: (l: any) => <>{dateText(l.asOf)}{l.stale && <span className="warn"> ● old value</span>}</> }, { head: 'Value', num: true, cell: (l: any) => money(l.value), sort: (l: any) => l.value }]} />
@@ -32,7 +32,7 @@ function NetWorth() {
         <Setting title="Growth assumptions (yours, not forecasts)" id="assumptions" fields={[{ k: 'brokerageBp', label: 'Brokerage % a year', type: 'percent', zero: true }, { k: 'retirementBp', label: 'Retirement % a year', type: 'percent', zero: true }, { k: 'propertyBp', label: 'Property % a year', type: 'percent', zero: true }, { k: 'vehicleLossBp', label: 'Vehicle loss % a year', type: 'percent', zero: true }, { k: 'otherBp', label: 'Other % a year', type: 'percent', zero: true }, { k: 'monthlyInvest', label: 'Monthly investing', type: 'money', zero: true }]} />
       </div>
       <Card title="Invested assets at your assumed rates">
-        <Table rows={a.wealthProjection} keyOf={(p: any) => String(p.years)} columns={[{ head: 'In', cell: (p: any) => `${p.years} year${p.years > 1 ? 's' : ''}` }, { head: 'Brokerage', num: true, cell: (p: any) => money(p.brokerage) }, { head: 'Retirement', num: true, cell: (p: any) => money(p.retirement) }, { head: 'Property', num: true, cell: (p: any) => money(p.property) }, { head: 'Money added', num: true, cell: (p: any) => money(p.added) }]} />
+        {!known ? <Empty>Enter balances or values to project them.</Empty> : <Table rows={a.wealthProjection} keyOf={(p: any) => String(p.years)} columns={[{ head: 'In', cell: (p: any) => `${p.years} year${p.years > 1 ? 's' : ''}` }, { head: 'Brokerage', num: true, cell: (p: any) => money(p.brokerage) }, { head: 'Retirement', num: true, cell: (p: any) => money(p.retirement) }, { head: 'Property', num: true, cell: (p: any) => money(p.property) }, { head: 'Money added', num: true, cell: (p: any) => money(p.added) }]} />}
       </Card>
       {!!w.allocation.length && <Card title="Allocation"><Bars items={w.allocation.map((s: any) => ({ key: s.name, value: s.value }))} /></Card>}
     </>

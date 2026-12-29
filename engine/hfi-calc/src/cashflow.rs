@@ -17,6 +17,8 @@ const MAX_CENTS: i64 = crate::model::MAX_CENTS;
 const OVERDUE_DAYS: i64 = 45;
 /// A ledger entry this close to a due date, for the same amount, pays it.
 const MATCH_DAYS: u32 = 5;
+/// Pay can arrive this many days before its date: weekends and early deposit.
+const PAY_EARLY_DAYS: i64 = 4;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -286,6 +288,17 @@ pub struct Posted {
     pub amount: i64,
     /// Expense accounts in the same entry.
     pub categories: Vec<String>,
+    /// The entry records income, so it is not a transfer between accounts.
+    pub income: bool,
+}
+
+/// One ledger entry's everyday spending in one category.
+#[derive(Clone, Debug, Default)]
+pub struct Spent {
+    pub txn_id: String,
+    pub date: String,
+    pub category_id: String,
+    pub amount: i64,
 }
 
 pub struct Inputs<'a> {
@@ -300,8 +313,9 @@ pub struct Inputs<'a> {
     pub accounts: &'a [Account],
     pub liabilities: &'a [Liability],
     pub posted: &'a [Posted],
-    /// Everyday spending entries: (date, category id, amount spent).
-    pub spending: &'a [(String, String, i64)],
+    /// Every expense in the ledger, bills included: the forecast finds and
+    /// leaves out the ones that paid a bill.
+    pub spending: &'a [Spent],
     pub settings: &'a CashSettings,
     pub floor: i64,
     /// Set aside inside spendable cash, apart from the tax reserve.
@@ -405,7 +419,6 @@ pub struct Forecast {
     pub notes: Vec<String>,
 }
 
-
 /// Scheduled income that is a job's pay entered a second time. The pay dates
 /// and amount must agree, or the name must carry the employer and the amount be
 /// close. Each job can account for one schedule.
@@ -413,7 +426,11 @@ fn pay_twice(input: &Inputs<'_>, end: Date) -> Vec<Duplicate> {
     let today = input.today;
     let mut taken: BTreeSet<&str> = BTreeSet::new();
     let mut out = Vec::new();
-    for s in input.schedules.iter().filter(|s| s.kind == ScheduleKind::Income && !s.separate) {
+    for s in input
+        .schedules
+        .iter()
+        .filter(|s| s.kind == ScheduleKind::Income && !s.separate)
+    {
         let due = occurrences(s, Date(today.0 + 1), end);
         let found = input.household.jobs.iter().find(|job| {
             let Some(net) = input.household.take_home_on(job, today) else {
@@ -426,7 +443,9 @@ fn pay_twice(input: &Inputs<'_>, end: Date) -> Vec<Duplicate> {
             let off = (s.amount - net).abs();
             let expected = pay_dates(job, Date(today.0 + 1), end).len();
             let same_days = due.len() + 1 >= expected
-                && due.iter().all(|d| pays.iter().any(|p| (p.0 - d.0).abs() <= 3));
+                && due
+                    .iter()
+                    .all(|d| pays.iter().any(|p| (p.0 - d.0).abs() <= 3));
             let employer = job.employer.trim().to_lowercase();
             let named = !employer.is_empty() && s.name.to_lowercase().contains(&employer);
             (same_days && off <= net / 10) || (named && off <= net / 4)
@@ -440,6 +459,237 @@ fn pay_twice(input: &Inputs<'_>, end: Date) -> Vec<Duplicate> {
             });
         }
     }
+    out
+}
+
+/// How far back history is read for everyday spending.
+const HISTORY_DAYS: i64 = 90;
+/// A planned cost is paid this many days either side of its date.
+const COST_MATCH_DAYS: u32 = 10;
+
+impl Schedule {
+    /// What it comes to in an average month.
+    pub fn monthly_amount(&self) -> i64 {
+        let (times, months) = match self.every {
+            Every::Once => (0, 1),
+            Every::Week => (52, 12),
+            Every::TwoWeeks => (26, 12),
+            Every::TwiceMonth => (2, 1),
+            Every::Month => (1, 1),
+            Every::Quarter => (1, 3),
+            Every::HalfYear => (1, 6),
+            Every::Year => (1, 12),
+        };
+        self.amount * times / months
+    }
+
+    /// The same schedule started early enough to cover `from`: a bill entered
+    /// with its next due date was usually being paid before that.
+    fn since(&self, from: Date) -> Schedule {
+        let mut out = self.clone();
+        let Some(first) = Date::parse(&self.first_date).filter(|d| *d > from) else {
+            return out;
+        };
+        let start = match self.every {
+            Every::Once => return out,
+            Every::Week | Every::TwoWeeks => {
+                let step = if self.every == Every::Week { 7 } else { 14 };
+                Some(Date(first.0 - (first.0 - from.0 + step - 1) / step * step))
+            }
+            _ => {
+                let step = match self.every {
+                    Every::Quarter => 3,
+                    Every::HalfYear => 6,
+                    Every::Year => 12,
+                    _ => 1,
+                };
+                let day = first.parts().2;
+                let mut back = (1..=48).filter_map(|n| add_months(first, -n * step, day));
+                // Prefer a month that has the day, so later ones keep it.
+                back.find(|d| *d <= from && d.parts().2 == day)
+            }
+        };
+        if let Some(start) = start {
+            out.first_date = start.text();
+        }
+        out
+    }
+}
+
+/// What the ledger shows was bills rather than everyday spending.
+struct Billed {
+    /// Entries that paid a bill, a debt or a planned cost.
+    entries: BTreeSet<String>,
+    /// What bills come to in an average month, by the category holding them.
+    monthly: BTreeMap<String, i64>,
+    /// Bills with no category to take them out of.
+    unplaced: Vec<String>,
+}
+
+/// Bills are found entry by entry, never by leaving out a whole category.
+fn billed(input: &Inputs<'_>, duplicates: &[Duplicate]) -> Billed {
+    let today = input.today;
+    let from = Date(today.0 - HISTORY_DAYS - i64::from(COST_MATCH_DAYS));
+    let named = |c: &str| !c.is_empty() && !c.starts_with("uncategorized");
+
+    // A split entry pays a bill with all its parts together.
+    let mut ledger: BTreeMap<&str, (Date, i64, BTreeSet<&str>)> = BTreeMap::new();
+    for s in input.spending {
+        let Some(date) = Date::parse(&s.date).filter(|d| *d >= from && *d <= today) else {
+            continue;
+        };
+        let e = ledger
+            .entry(s.txn_id.as_str())
+            .or_insert((date, 0, BTreeSet::new()));
+        e.1 += s.amount;
+        e.2.insert(s.category_id.as_str());
+    }
+
+    let mut schedules: Vec<Schedule> = input
+        .schedules
+        .iter()
+        .filter(|s| s.kind != ScheduleKind::Income && s.amount > 0)
+        .filter(|s| !duplicates.iter().any(|d| d.schedule_id == s.id))
+        .cloned()
+        .collect();
+    let written = schedules.len();
+    // A debt's required payment, where no schedule says when it is paid.
+    for debt in input.liabilities {
+        let scheduled = input
+            .schedules
+            .iter()
+            .any(|s| s.kind == ScheduleKind::Payment && s.liability_id == debt.id);
+        if scheduled || debt.pay_in_full || debt.owed <= 0 || debt.minimum <= 0 || debt.due_day == 0
+        {
+            continue;
+        }
+        let (y, m, _) = today.parts();
+        let Some(first) = Date::new(y, m, debt.due_day.min(days_in(y, m))) else {
+            continue;
+        };
+        schedules.push(Schedule {
+            name: format!("{} minimum payment", debt.name),
+            kind: ScheduleKind::Payment,
+            amount: debt.minimum,
+            liability_id: debt.id.clone(),
+            first_date: first.text(),
+            ..Schedule::default()
+        });
+    }
+
+    let mut used: BTreeSet<String> = BTreeSet::new();
+    let mut claim = |due: Date, expected: i64, category: &str, percent: i64, days: i64| {
+        let found = ledger
+            .iter()
+            .filter_map(|(id, (date, amount, categories))| {
+                let off = (amount - expected).abs();
+                let same = named(category) && categories.iter().all(|c| *c == category);
+                // In its own category, a bill that changed price is still it.
+                let percent = if same {
+                    percent.max(VARIABLE_PERCENT_BP)
+                } else {
+                    percent
+                };
+                let slack = crate::percent_of(expected, percent.clamp(0, 5_000) as u32);
+                let fits =
+                    off == 0 || category.is_empty() || same || !categories.iter().any(|c| named(c));
+                let apart = (date.0 - due.0).abs();
+                (!used.contains(*id) && *amount > 0 && off <= slack && fits && apart <= days)
+                    .then_some((off, !same, apart, *id))
+            })
+            .min()?;
+        used.insert(found.3.to_string());
+        let categories = &ledger[found.3].2;
+        let single = (categories.len() == 1)
+            .then(|| categories.iter().next())
+            .flatten();
+        Some(single.filter(|c| named(c)).map(|c| c.to_string()))
+    };
+
+    let mut dated: Vec<(Date, usize)> = Vec::new();
+    for (n, s) in schedules.iter().enumerate() {
+        let days = i64::from(
+            s.match_days
+                .or(input.settings.match_days)
+                .unwrap_or(MATCH_DAYS),
+        );
+        let earlier = s.since(from);
+        dated.extend(
+            occurrences(&earlier, from, Date(today.0 + days))
+                .into_iter()
+                .map(|d| (d, n)),
+        );
+    }
+    dated.sort();
+    // Where each bill's money actually lands, taken from its latest payment.
+    let mut lands: BTreeMap<usize, String> = BTreeMap::new();
+    for (due, n) in dated {
+        let s = &schedules[n];
+        let actual = s.bills.iter().find(|b| b.due_date == due.text());
+        let usual = input.settings.match_percent_bp;
+        let percent = s
+            .match_percent_bp
+            .unwrap_or(if s.variable && actual.is_none() {
+                usual.max(VARIABLE_PERCENT_BP)
+            } else {
+                usual
+            });
+        let days = i64::from(
+            s.match_days
+                .or(input.settings.match_days)
+                .unwrap_or(MATCH_DAYS),
+        );
+        let expected = actual.map_or(s.amount, |b| b.amount);
+        if let Some(Some(category)) = claim(due, expected, &s.category_id, percent, days) {
+            lands.insert(n, category);
+        }
+    }
+
+    let mut out = Billed {
+        entries: BTreeSet::new(),
+        monthly: BTreeMap::new(),
+        unplaced: Vec::new(),
+    };
+    for (n, s) in schedules.iter().enumerate() {
+        let ended = s
+            .end_date
+            .as_deref()
+            .and_then(Date::parse)
+            .is_some_and(|e| e < today);
+        if ended || s.monthly_amount() == 0 {
+            continue;
+        }
+        let category = lands
+            .get(&n)
+            .cloned()
+            .unwrap_or_else(|| s.category_id.clone());
+        if !category.is_empty() {
+            *out.monthly.entry(category).or_insert(0) += s.monthly_amount();
+        } else if n < written {
+            out.unplaced.push(s.name.clone());
+        }
+    }
+    for cost in input.planned {
+        if cost.yearly && !cost.category_id.is_empty() {
+            *out.monthly.entry(cost.category_id.clone()).or_insert(0) += cost.amount / 12;
+        }
+        let Some(first) = Date::parse(&cost.due_date) else {
+            continue;
+        };
+        let years: &[i64] = if cost.yearly { &[-12, 0] } else { &[0] };
+        for n in years {
+            if let Some(due) = add_months(first, *n, first.parts().2) {
+                claim(
+                    due,
+                    cost.amount,
+                    &cost.category_id,
+                    0,
+                    i64::from(COST_MATCH_DAYS),
+                );
+            }
+        }
+    }
+    out.entries = used;
     out
 }
 
@@ -739,7 +989,7 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
         }
     }
     for job in &input.household.jobs {
-        let dates = pay_dates(job, Date(today.0 + 1), end);
+        let dates = pay_dates(job, today, end);
         if dates.is_empty() {
             continue;
         }
@@ -752,6 +1002,27 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
         }
         for date in dates {
             if let Some(net) = input.household.take_home_on(job, date) {
+                // Pay already in the bank is in the balance, not still to come.
+                // An estimate can be further off than a paystub's figure.
+                let slack = net / if job.take_home_estimated { 4 } else { 10 };
+                let arrived = input
+                    .posted
+                    .iter()
+                    .filter_map(|p| {
+                        let on = Date::parse(&p.date)?;
+                        let off = (p.amount - net).abs();
+                        (p.income
+                            && off <= slack
+                            && on <= today
+                            && (date.0 - PAY_EARLY_DAYS..=date.0).contains(&on.0)
+                            && !used.contains(p.txn_id.as_str()))
+                        .then_some((off, date.0 - on.0, p.txn_id.as_str()))
+                    })
+                    .min();
+                if let Some((_, _, txn)) = arrived {
+                    used.insert(txn);
+                    continue;
+                }
                 // Supplemental income is never counted on.
                 single(
                     date,
@@ -810,34 +1081,38 @@ pub fn forecast(input: &Inputs<'_>) -> Forecast {
         );
     }
 
-    // Categories paid through a schedule or planned cost are not spent twice.
-    let billed: BTreeSet<&str> = input
-        .schedules
+    // Targets are a category's whole total, so its bills come out of it.
+    let bills = billed(input, &out.duplicates);
+    let mut targets: BTreeMap<&str, i64> = BTreeMap::new();
+    for t in input.targets {
+        *targets.entry(t.category_id.as_str()).or_insert(0) += t.amount;
+    }
+    let planned_month: i64 = targets
         .iter()
-        .map(|s| s.category_id.as_str())
-        .chain(input.planned.iter().map(|c| c.category_id.as_str()))
-        .filter(|c| !c.is_empty())
-        .collect();
-    let planned_month: i64 = input
-        .targets
-        .iter()
-        .filter(|t| !billed.contains(t.category_id.as_str()))
-        .map(|t| t.amount)
+        .map(|(category, amount)| {
+            (amount - bills.monthly.get(*category).copied().unwrap_or(0)).max(0)
+        })
         .sum();
+    if targets.values().any(|a| *a > 0) && !bills.unplaced.is_empty() {
+        out.notes.push(format!(
+            "No category is known for {}, so a spending target may count it a second time: choose one.",
+            bills.unplaced.join(", ")
+        ));
+    }
     let first_day = input
         .spending
         .iter()
-        .filter_map(|s| Date::parse(&s.0))
+        .filter_map(|s| Date::parse(&s.date))
         .min();
-    let history = first_day.map_or(0, |d| (today.0 - d.0).clamp(0, 90));
+    let history = first_day.map_or(0, |d| (today.0 - d.0).clamp(0, HISTORY_DAYS));
     let recent: i64 = input
         .spending
         .iter()
-        .filter(|(date, category, _)| {
-            !billed.contains(category.as_str())
-                && Date::parse(date).is_some_and(|d| d.0 >= today.0 - history && d < today)
+        .filter(|s| {
+            !bills.entries.contains(&s.txn_id)
+                && Date::parse(&s.date).is_some_and(|d| d.0 >= today.0 - history && d < today)
         })
-        .map(|s| s.2)
+        .map(|s| s.amount)
         .sum::<i64>()
         .max(0);
     let behaved_month = if history > 0 {
@@ -852,7 +1127,7 @@ pub fn forecast(input: &Inputs<'_>) -> Forecast {
         );
     }
 
-    out.everyday_known = planned_month > 0 || history > 0;
+    out.everyday_known = targets.values().any(|a| *a > 0) || history > 0;
 
     let reserve = input.household.preferences.tax_reserve;
     // A reserve kept in savings is already outside spendable cash.
@@ -976,7 +1251,11 @@ pub fn forecast(input: &Inputs<'_>) -> Forecast {
         .filter(|e| e.kind == "pay" && e.confirmed)
         .map(|e| e.date.as_str())
         .collect();
-    let next_pay = pay_days.iter().next().and_then(|d| Date::parse(d));
+    // Today's pay has not arrived, so the money must last until the one after.
+    let next_pay = pay_days
+        .iter()
+        .filter_map(|d| Date::parse(d))
+        .find(|d| *d > today);
     let until = next_pay.unwrap_or_else(|| {
         out.notes
             .push("No upcoming pay date is known; safe-to-spend looks 30 days ahead.".into());

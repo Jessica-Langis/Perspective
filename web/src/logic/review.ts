@@ -3,6 +3,7 @@
 import { addDays } from '../data/format.ts'
 import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Txn } from '../data/model.ts'
 import { categorySide, merchantKey, moneySide } from './rules.ts'
+import { openingMoves, owedOn, payment } from './debtpay.ts'
 
 export type Kind = 'weekly' | 'monthly'
 const done = (db: DB): { weekly?: string; monthly?: string } => db.settings.get('reviews')?.value ?? {}
@@ -26,12 +27,27 @@ const unnamed = (db: DB, t: Txn) => [UNCAT_IN, UNCAT_OUT].includes(categorySide(
 
 export const uncategorised = (db: DB) => live(db).filter((t) => unnamed(db, t))
 
-/** Name one entry, and every other unnamed one from the same payee going the same way. */
+/**
+ * Name one entry, and every other unnamed one from the same payee going the same way.
+ * Naming a card or loan records it as a payment to that debt.
+ */
 export function categoriseOps(db: DB, txnId: string, categoryId: string): Op[] {
   const chosen = db.txns.get(txnId) as Txn
   const key = merchantKey(chosen.description), way = categorySide(db, chosen)?.accountId
-  return uncategorised(db).filter((t) => t.id === txnId || (!!key && merchantKey(t.description) === key && categorySide(db, t)?.accountId === way))
-    .map((t) => {
+  const same = uncategorised(db).filter((t) => t.id === txnId || (!!key && merchantKey(t.description) === key && categorySide(db, t)?.accountId === way))
+  if (db.accounts.get(categoryId)?.kind === 'liability') {
+    let owed = owedOn(db, categoryId)
+    const paid: { debtId: string; date: string; principal: number }[] = []
+    const ops: Op[] = same.filter((t) => (moneySide(db, t)?.amount ?? 0) < 0 && t.postings.length === 2).map((t) => {
+      const side = moneySide(db, t)!
+      const pay = payment(db, categoryId, side.amount, owed)
+      owed -= pay.principal
+      paid.push({ debtId: categoryId, date: t.date, principal: pay.principal })
+      return { c: 'txns', id: t.id, v: { ...t, locked: true, postings: [side, ...pay.postings] } }
+    })
+    return [...ops, ...openingMoves(db, paid).map((m) => m.op)]
+  }
+  return same.map((t) => {
       const side = categorySide(db, t)
       return { c: 'txns', id: t.id, v: { ...t, locked: true, postings: t.postings.map((p) => (p === side ? { ...p, accountId: categoryId } : p)) } }
     })

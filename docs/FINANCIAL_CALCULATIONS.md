@@ -14,6 +14,63 @@ tax rule version, the date it was checked, sources and what is not covered
 - Retirement: deterministic runs, stress cases and 1,000 seeded simulations.
   Estimates, not advice.
 
+## Everyday spending and bills
+
+Changed 29 December 2026. Before this, a bill's whole category was left out of
+everyday spending, so other spending in it vanished, and a bill filed differently
+from its history counted twice.
+
+- A category target is the category's **total, bills included**. Scheduled bills and
+  payments, and a twelfth of yearly costs, are taken off it; it never goes below zero.
+- From history, only the entries that paid a bill, a debt's required payment or a
+  planned cost are left out: matched by amount and date (the bill's matching window),
+  including dates before the bill was entered. In the bill's own category a change of
+  up to 20% still matches; an entry filed in another category must match exactly.
+- A bill with no category takes the category of its latest matched payment. With
+  neither, a note asks for one.
+- Not covered: a payment above the required amount with no schedule; a changed amount
+  on an entry with no category; an unrelated purchase of exactly the same amount
+  within the window can be taken for a bill that was not paid. Budget's paycheck table
+  still leaves out bills that have no target.
+
+Tests: `cashflow_tests.rs`, from `a_bill_takes_its_own_payments_out_not_its_category`.
+
+## Card and loan payments
+
+Changed 29 December 2026. Before this, an imported loan payment was uncategorised
+spending and the loan never fell.
+
+- A bank entry is read as a debt payment when exactly one debt fits: the same payee
+  paid it before, or the wording says payment and the amount is the one scheduled, the
+  minimum (near the due day) or the statement balance. A rule the owner made wins, and
+  the import preview can say it is not a debt payment.
+- Loan: interest is **estimated** as balance × annual rate ÷ 12, then escrow from the
+  debt's terms; the rest reduces the loan. Interest and escrow are spending, principal
+  is not, so category totals are lower than when the whole payment was filed there.
+  Card: the whole payment reduces the card.
+- A payment dated on or before the entered balance moves that balance back, so it is
+  not taken off twice.
+- An unrecognised entry can be named "Payment to …" in the weekly or monthly review;
+  later imports recognise the payee. Entries already filed under a spending category
+  are not converted.
+
+Tests: `web/tests/debtpay.test.ts`.
+
+## Pay already received
+
+Changed 29 December 2026. Before this, pay deposited early was forecast again, and on
+payday today's pay was in neither the balance nor the forecast.
+
+- A job's pay is not expected again when an income entry in checking or cash, dated up
+  to 4 days before the pay date, is within 10% of take-home (25% where take-home is
+  estimated). Each deposit counts once; transfers never count.
+- Today's pay is expected until such an entry exists. Safe to spend still runs to the
+  following pay day.
+- Not covered: pay split between accounts or more than that tolerance from take-home;
+  a balance updated by hand on payday without a deposit entry counts it twice that day.
+
+Tests: `cashflow_tests.rs`, from `pay_that_arrived_early_is_not_expected_again`.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

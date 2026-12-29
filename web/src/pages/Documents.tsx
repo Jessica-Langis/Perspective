@@ -50,8 +50,9 @@ function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => voi
   const [closing, setClosing] = useState('')
   const [remember, setRemember] = useState(true)
   const [asNew, setAsNew] = useState<Set<number>>(new Set())
+  const [notDebt, setNotDebt] = useState<Set<number>>(new Set())
   let rows: PreviewRow[] = [], error = ''
-  try { if (accountId) rows = previewImport(db, accountId, open.x.text, mapping, asNew) } catch (e: any) { error = e.message }
+  try { if (accountId) rows = previewImport(db, accountId, open.x.text, mapping, asNew, notDebt) } catch (e: any) { error = e.message }
   const count = (s: string) => rows.filter((r) => r.status === s).length
   const width = Math.max(...sample.map((r) => r.length))
   const cols: [string, string][] = Array.from({ length: width }, (_, i) => [String(i), `${i + 1}: ${sample[mapping.skipLines - 1]?.[i] ?? sample[0]?.[i] ?? ''}`.slice(0, 30)])
@@ -63,7 +64,7 @@ function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => voi
   const commit = () => run(async () => {
     // Someone else may have imported this since the preview was drawn.
     await store.refresh()
-    const fresh = previewImport(store.db, accountId, open.x.text, mapping, asNew)
+    const fresh = previewImport(store.db, accountId, open.x.text, mapping, asNew, notDebt)
     const outcome = (list: PreviewRow[]) => list.map((r) => `${r.status}:${r.matchId ?? ''}`).join()
     if (outcome(fresh) !== outcome(rows)) throw new Error('Records changed since this preview. Check it, then press Import again.')
     const ops = importOps(store.db, accountId, open.doc.name, fresh, remember ? detected.header : '', mapping, today, keep)
@@ -94,7 +95,7 @@ function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => voi
       {error && <p className="error">{error}</p>}
       {!!rows.length && <>
         <p><b>{count('new')}</b> new · <b>{count('transfer')}</b> matched transfers · <b>{count('entered')}</b> already typed in · <b>{count('duplicate')}</b> already recorded · <b className={count('error') ? 'bad' : ''}>{count('error')}</b> rejected</p>
-        <Table rows={rows} keyOf={(r) => String(r.line)} page={15} columns={[{ head: 'Line', cell: (r) => r.line }, { head: 'Date', cell: (r) => dateText(r.txn?.date) }, { head: 'Description', cell: (r) => r.txn?.description ?? <span className="bad">{r.error}</span> }, { head: 'Category', cell: (r) => (r.status === 'new' ? <span title={r.why}>{db.accounts.get(r.txn!.postings[1].accountId)?.name}</span> : r.status === 'transfer' ? r.why : r.status === 'entered' ? <>{r.why} <button type="button" className="quiet" onClick={() => setAsNew(new Set([...asNew, r.line]))}>It is a second one</button></> : r.status === 'duplicate' ? 'Skipped' : '') }, { head: 'Amount', num: true, cell: (r) => r.txn && money(r.txn.postings[0].amount, true) }]} />
+        <Table rows={rows} keyOf={(r) => String(r.line)} page={15} columns={[{ head: 'Line', cell: (r) => r.line }, { head: 'Date', cell: (r) => dateText(r.txn?.date) }, { head: 'Description', cell: (r) => r.txn?.description ?? <span className="bad">{r.error}</span> }, { head: 'Category', cell: (r) => (r.debt ? <>{r.why} <button type="button" className="quiet" onClick={() => setNotDebt(new Set([...notDebt, r.line]))}>Not a debt payment</button></> : r.status === 'new' ? <span title={r.why}>{db.accounts.get(r.txn!.postings[1].accountId)?.name}</span> : r.status === 'transfer' ? r.why : r.status === 'entered' ? <>{r.why} <button type="button" className="quiet" onClick={() => setAsNew(new Set([...asNew, r.line]))}>It is a second one</button></> : r.status === 'duplicate' ? 'Skipped' : '') }, { head: 'Amount', num: true, cell: (r) => r.txn && money(r.txn.postings[0].amount, true) }]} />
         <div className="filters"><label>Statement closing balance (optional check)<input inputMode="decimal" value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
           {stated !== null && <p className={stated === balance ? 'good' : 'warn'}>{stated === balance ? '✓ Reconciles exactly' : `● Records would show ${money(balance, true)}; ${money(stated - balance, true)} apart. Check the opening balance or missing statements.`}</p>}</div>
         {overlap && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />{`My balance of ${money(Math.abs(overlap.held), true)} on ${dateText(overlap.opening.date)} already includes the ${overlap.count} line${overlap.count === 1 ? '' : 's'} dated on or before then`}</label>}

@@ -2,7 +2,7 @@
 
 use crate::world::World;
 use hfi_calc::budget::{self, baseline_in, supplemental_pay, target_in, Budget, Target};
-use hfi_calc::cashflow::{self, Every, Forecast, Schedule, ScheduleKind};
+use hfi_calc::cashflow::{self, Forecast, Schedule, ScheduleKind};
 use hfi_calc::guidance::{guidance, Facts, Goal};
 use hfi_calc::limits::Status;
 use hfi_calc::plan::{feasibility, simulate, Debt, DebtTerms, Feasibility, Outcome, Run, Strategy};
@@ -182,14 +182,31 @@ impl<'a> Ctx<'a> {
                         account_id: p.account_id.clone(),
                         amount: p.amount,
                         categories: categories.clone(),
+                        income: t.postings.iter().any(|p| self.is_income(&p.account_id)),
                     })
             })
             .collect();
-        let spending: Vec<(String, String, i64)> = self
+        // Interest and escrow inside a debt payment are already in the payment.
+        let kind = |id: &str| w.accounts.iter().find(|a| a.id == id).map(|a| a.kind);
+        let debt_payments: BTreeSet<&str> = w
+            .txns
+            .iter()
+            .filter(|t| {
+                t.postings.iter().any(|p| p.amount > 0 && kind(&p.account_id) == Some(Kind::Liability))
+                    && t.postings.iter().any(|p| p.amount < 0 && kind(&p.account_id) == Some(Kind::Asset))
+            })
+            .map(|t| t.id.as_str())
+            .collect();
+        let spending: Vec<cashflow::Spent> = self
             .entries
             .iter()
-            .filter(|e| !self.is_income(&e.category_id))
-            .map(|e| (e.date.clone(), e.category_id.clone(), e.amount))
+            .filter(|e| !self.is_income(&e.category_id) && !debt_payments.contains(e.txn_id.as_str()))
+            .map(|e| cashflow::Spent {
+                txn_id: e.txn_id.clone(),
+                date: e.date.clone(),
+                category_id: e.category_id.clone(),
+                amount: e.amount,
+            })
             .collect();
         cashflow::forecast(&cashflow::Inputs {
             household: &w.household,
@@ -352,21 +369,6 @@ struct Plan {
     notes: Vec<String>,
 }
 
-/// What a schedule comes to in an average month.
-fn monthly(s: &Schedule) -> i64 {
-    let (times, months) = match s.every {
-        Every::Once => (0, 1),
-        Every::Week => (52, 12),
-        Every::TwoWeeks => (26, 12),
-        Every::TwiceMonth => (2, 1),
-        Every::Month => (1, 1),
-        Every::Quarter => (1, 3),
-        Every::HalfYear => (1, 6),
-        Every::Year => (1, 12),
-    };
-    s.amount * times / months
-}
-
 fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
     let w = c.w;
     let today = c.today;
@@ -406,7 +408,7 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
                     && !terms.iter().any(|t| t.account_id == s.liability_id))
         })
         .filter(|s| s.end_date.as_deref().and_then(Date::parse).is_none_or(|end| end >= today))
-        .map(monthly)
+        .map(Schedule::monthly_amount)
         .sum();
     let everyday = cash
         .scenarios
@@ -771,7 +773,7 @@ fn with_base<T>(
     }
     for s in w.schedules.iter().filter(|s| s.kind == ScheduleKind::Bill) {
         replaceable.push(Named { id: s.id.clone(), name: format!("Bill: {}", s.name) });
-        monthly_items.insert(s.id.clone(), monthly(s));
+        monthly_items.insert(s.id.clone(), s.monthly_amount());
     }
     let unknown_debts: Vec<String> =
         plan.debts.iter().filter(|d| d.terms.is_none()).map(|d| d.name.clone()).collect();
@@ -1030,7 +1032,7 @@ pub fn analyze(w: &World) -> Result<Value, String> {
         "monthlyBills": w.schedules.iter()
             .filter(|s| s.kind != ScheduleKind::Income)
             .filter(|s| s.end_date.as_deref().and_then(Date::parse).is_none_or(|end| end >= today))
-            .map(monthly)
+            .map(Schedule::monthly_amount)
             .sum::<i64>(),
     }))
 }
