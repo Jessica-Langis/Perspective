@@ -1,6 +1,6 @@
 # Changelog
 
-## 29 December 2026, layout, phone and consistency (not yet published)
+## 29 December 2026, layout, phone and consistency
 
 - Spending comes first on Home; shorter figures; one period selector for Home.
 - Investigations keep a finding's months and filter; retained income is explained.

@@ -1,7 +1,7 @@
 # Spending intelligence and adoptability (29 December 2026)
 
-First version published through pull request 11. The refinement below is on branch
-`claude/wonderful-dirac-n20ozj` and **not published:** it waits for the owner's review.
+Published 29 December 2026: the first version through pull request 11, the refinement
+below through pull request 12.
 
 ## Inventory before the work
 
@@ -47,15 +47,14 @@ profile, 844×390 landscape and 1366×850: 425 checks, all passing. The keyboard
 imitated by shrinking the window. **Not done:** a physical phone, real Android Chrome,
 installed (standalone) mode, a screen reader, contrast measurement, or timing a person.
 
-## Owner review before publishing
+## Owner checks on the live app
 
-1. In `web`, run `npm ci && npm run engine && npm run dev -- --host`, open the address
-   with `#demo`, and open the same address on a phone on the same network.
+1. Open the app on your phone; if it looks unchanged, close it fully and reopen.
 2. Change the period and see that figures, breakdown and findings move together.
 3. Open a finding, scroll to the end, close it; edit an entry and come back.
 4. Open **Income** and **Retained income** and check the explanations make sense.
-5. Once published, expect deposits whose wording names no employer to show as not yet
-   identified. Answer once per payer in the Income panel.
+5. Deposits whose wording names no employer show as not yet identified. Answer once
+   per payer in the Income panel.
 
 ## Screenshots (sample data)
 
