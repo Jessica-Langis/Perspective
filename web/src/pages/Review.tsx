@@ -2,20 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { addDays, money, monthName, dateText } from '../data/format.ts'
 import { list, type Txn } from '../data/model.ts'
 import { differences } from '../logic/balances.ts'
+import { STEPS, stepsToDo, staleBalances, raisedCharges } from '../logic/reviewsteps.ts'
 import { debtsOwed } from '../logic/debtpay.ts'
 import { coverage as statements } from '../logic/documents.ts'
 import { spendingChanges } from '../logic/home.ts'
-import { buildInsights, safeId } from '../logic/insights.ts'
+import { safeId } from '../logic/insights.ts'
 import { categoriseOps, finishOps, lastReview, sinceLast, uncategorised, type Kind } from '../logic/review.ts'
 import { categorySide, moneySide } from '../logic/rules.ts'
 import { useApp } from '../ui/app.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
 import { Card, Empty } from '../ui/kit.tsx'
-
-const STEPS: Record<Kind, string[]> = {
-  weekly: ['New entries', 'Name the unnamed', 'Bills coming'],
-  monthly: ['Statements', 'Name the unnamed', 'Balances', 'Bills that changed', 'What changed'],
-}
 
 function NewEntries() {
   const { db, today, go } = useApp()
@@ -76,14 +72,11 @@ function Statements() {
 
 function Balances() {
   const { db, a, today } = useApp()
-  const month = today.slice(0, 7)
-  const checked: Record<string, { date: string }> = db.settings.get('balanceChecks')?.value ?? {}
-  const rows = [...a.wealth.lines].map((l: any) => ({ id: l.id, name: l.name as string, when: (l.asOf ?? checked[l.id]?.date ?? null) as string | null }))
-  const behind = rows.filter((r) => r.when?.slice(0, 7) !== month)
+  const behind = staleBalances(db, a, today)
   const off = differences(db)
   return (
     <>
-      {behind.length ? <><p>{behind.length} not updated or checked this month:</p><ul className="lines">{behind.map((r) => <li key={r.id}><span>{r.name}</span><span className="muted">{r.when ? `last ${dateText(r.when)}` : 'never'}</span></li>)}</ul></> : rows.length ? <p className="good">✓ Every balance was updated or checked this month.</p> : <Empty>No balances entered yet.</Empty>}
+      {behind.length ? <><p>{behind.length} not updated or checked this month:</p><ul className="lines">{behind.map((r) => <li key={r.id}><span>{r.name}</span><span className="muted">{r.when ? `last ${dateText(r.when)}` : 'never'}</span></li>)}</ul></> : a.wealth.lines.length ? <p className="good">✓ Every balance was updated or checked this month.</p> : <Empty>No balances entered yet.</Empty>}
       {off.map((d) => <p key={d.id} className="warn">{d.name} differs from its statement by {money(Math.abs(d.difference), true)}.</p>)}
       <BalancesButton />
     </>
@@ -91,12 +84,16 @@ function Balances() {
 }
 
 function BillChanges() {
-  const { db, a, today, go } = useApp()
-  const changed = useMemo(() => buildInsights(db, a, today).filter((i) => i.id.startsWith('price-')), [db, a, today])
+  const { db, a, today, store, canEdit, run, go } = useApp()
+  const changed = useMemo(() => raisedCharges(db, a, today), [db, a, today])
+  const useAmount = (bill: any, amount: number) => void run(() => store.apply([{ c: 'schedules', id: bill.id, v: { ...bill, amount } }], 'Update bill amount'), 'Bill updated')
   return (
     <>
-      {changed.length ? <ul className="lines">{changed.map((i) => <li key={i.id}><span>{i.title}<br /><small>{i.why}</small></span></li>)}</ul> : db.txns.size ? <p className="good">✓ No repeating charge went up.</p> : <Empty>Nothing recorded to compare yet.</Empty>}
-      {a.cash.duplicates.map((d: any) => <p key={d.scheduleId} className="warn">“{d.name}” looks like pay already counted from {d.employer}.</p>)}
+      {changed.length ? <ul className="lines">{changed.map(({ insight: i, bill, amount }) => <li key={i.id}><span>{i.title}<br /><small>{i.why}{bill && bill.amount === amount ? ' ✓ Scheduled at the new amount.' : ''}</small></span>
+        {bill && bill.amount !== amount ? canEdit && <button onClick={() => useAmount(bill, amount)}>Expect {money(amount, true)}</button>
+          : !bill && <button className="quiet" onClick={() => go(`money?ids=${(i.txnIds ?? []).slice(0, 40).join(',')}`)}>See charges</button>}</li>)}</ul> : db.txns.size ? <p className="good">✓ No repeating charge went up.</p> : <Empty>Nothing recorded to compare yet.</Empty>}
+      {a.cash.duplicates.map((d: any) => <p key={d.scheduleId} className="warn">“{d.name}” looks like pay already counted from {d.employer}.{' '}
+        {canEdit && <button className="quiet" onClick={() => void run(() => store.apply([{ c: 'schedules', id: d.scheduleId, v: { ...db.schedules.get(d.scheduleId)!, separate: true } }], 'Count as separate income'), 'Now counted as well')}>It is separate income</button>}</p>)}
       <button className="quiet" onClick={() => go('money?tab=Income and bills')}>Open bills</button>
     </>
   )
@@ -121,14 +118,21 @@ function Changed() {
 const VIEWS: Record<string, () => React.ReactNode> = { 'New entries': NewEntries, 'Name the unnamed': Unnamed, 'Bills coming': BillsComing, Statements, Balances, 'Bills that changed': BillChanges, 'What changed': Changed }
 
 export default function Review({ params }: { params: URLSearchParams }) {
-  const { db, store, today, canEdit, run, go } = useApp()
   const kind: Kind = params.get('kind') === 'monthly' ? 'monthly' : 'weekly'
-  const steps = STEPS[kind], place = `review-${kind}`
-  // Kept for this visit only, so leaving to import a statement does not start over.
-  const [step, setStep] = useState(() => Math.min(Number(sessionStorage.getItem(place)) || 0, steps.length - 1))
-  useEffect(() => sessionStorage.setItem(place, String(step)), [place, step])
-  const View = VIEWS[steps[step]]
-  const last = step === steps.length - 1
+  return <Steps key={kind} kind={kind} />
+}
+
+function Steps({ kind }: { kind: Kind }) {
+  const { db, a, store, today, canEdit, run, go } = useApp()
+  const place = `review-${kind}`
+  // Settled on arrival, so a step does not vanish the moment it is fixed.
+  const [steps] = useState(() => stepsToDo(db, a, today, kind))
+  const clear = STEPS[kind].filter((s) => !steps.includes(s))
+  // Kept by name for this visit, so leaving to import a statement does not start over.
+  const [step, setStep] = useState(() => Math.max(0, steps.indexOf(sessionStorage.getItem(place) ?? '')))
+  useEffect(() => { if (steps[step]) sessionStorage.setItem(place, steps[step]) }, [place, steps, step])
+  const View = steps.length ? VIEWS[steps[step]] : null
+  const last = step >= steps.length - 1
   const finish = async () => {
     if (canEdit) await run(() => store.apply(finishOps(store.db, kind, today), `Finish ${kind} review`), `${kind === 'monthly' ? 'Monthly' : 'Weekly'} review done`)
     sessionStorage.removeItem(place)
@@ -138,14 +142,15 @@ export default function Review({ params }: { params: URLSearchParams }) {
     <>
       <div className="tabs" role="tablist">{(['weekly', 'monthly'] as const).map((k) => <button key={k} role="tab" aria-selected={k === kind} onClick={() => go(`review?kind=${k}`)}>{k === 'weekly' ? 'Weekly' : 'Monthly'}</button>)}</div>
       <p className="muted">{lastReview(db) ? `Last review finished ${lastReview(db)}.` : 'No review finished yet.'} Skip anything; nothing is lost.</p>
-      <Card title={`${step + 1} of ${steps.length} · ${steps[step]}`}>
-        <View />
+      <Card title={View ? `${step + 1} of ${steps.length} · ${steps[step]}` : 'Nothing needs you'}>
+        {View ? <View /> : <p className="good">✓ Every check is clear.</p>}
         <div className="row review-steps">
           <button onClick={() => (last ? void finish() : setStep(step + 1))}>{last ? 'Finish review' : 'Next'}</button>
           {step > 0 && <button className="quiet" onClick={() => setStep(step - 1)}>Back</button>}
           <button className="quiet" onClick={() => go('home')}>Stop for now</button>
         </div>
       </Card>
+      {!!clear.length && <p className="muted">Nothing to do: {clear.join(', ').toLowerCase()}.</p>}
     </>
   )
 }
