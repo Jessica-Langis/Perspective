@@ -185,3 +185,5 @@ table.compare tbody th { white-space: nowrap; }
   .top { padding: .6rem .75rem; gap: .4rem; }
   .top .pill { min-height: 32px; padding: .1rem .6rem; font-size: .8rem; }
 }
+.review-steps { margin-top: 1rem; }
+.lines li select { align-self: center; max-width: 11rem; }

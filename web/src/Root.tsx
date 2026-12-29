@@ -9,6 +9,7 @@ import { AppProvider } from './ui/app.tsx'
 import { QuickAdd } from './ui/quick.tsx'
 import { applyLook, loadLook, type Look } from './ui/themes.ts'
 import Home from './pages/Home.tsx'
+import Review from './pages/Review.tsx'
 import Money from './pages/Money.tsx'
 import Explore from './pages/Explore.tsx'
 import Plan from './pages/Plan.tsx'
@@ -90,7 +91,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
   const [page, query] = route.split('?')
   const params = new URLSearchParams(query)
   const role = demo ? 'owner' : api?.session?.role ?? 'viewer'
-  const title = PAGES.find((p) => p[0] === page)?.[1] ?? 'Settings'
+  const title = PAGES.find((p) => p[0] === page)?.[1] ?? (page === 'review' ? 'Review' : 'Settings')
   return (
     <div className="shell">
       <nav aria-label="Main">
@@ -113,7 +114,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
             <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { location.hash = `#/${r}` } }}>
               {role !== 'viewer' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
               {adding && <QuickAdd onClose={() => setAdding(false)} />}
-              {page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} /> : <Home />}
+              {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} /> : <Home />}
             </AppProvider>
           ) : <p className="error">The records could not be calculated: {analysis.error}</p>}
         </main>

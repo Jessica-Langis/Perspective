@@ -1,5 +1,10 @@
 # Changelog
 
+## 28 December 2026, night
+
+- Guided weekly and monthly review, from "Do next" on Home. Every step can be
+  skipped; naming one uncategorised entry names the others from that payee.
+
 ## 28 December 2026, evening
 
 - New Home: available money, regular-pay coverage and net worth, each opening

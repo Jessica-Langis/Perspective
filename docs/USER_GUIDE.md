@@ -64,3 +64,15 @@ have and leave the rest blank. Property and investments take the value you type.
 Bank and card balances come from your transactions, so the figure you type is
 compared with them. If they differ, import the missing transactions, or tick
 **Add an adjustment**.
+
+## Weekly and monthly review
+
+Open it from **Do next** on Home; the button says when one is due (monthly once
+each calendar month, weekly seven days after the last).
+
+- **Weekly:** new entries, name the uncategorised ones, bills in the next 14 days.
+- **Monthly:** missing statements, uncategorised entries, balances not updated
+  this month, charges that went up, what changed.
+
+Press **Next** to skip a step and **Finish review** at the end. If you leave to
+import a statement, the review opens at the same step when you return.

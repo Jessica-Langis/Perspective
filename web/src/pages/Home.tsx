@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useApp } from '../ui/app.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
 import { coverage, conditions, spendingChanges } from '../logic/home.ts'
+import { reviewDue } from '../logic/review.ts'
 import { Checklist } from '../ui/setup.tsx'
 import { Card, Empty, Bars } from '../ui/kit.tsx'
 import { money, pct, addDays, monthName } from '../data/format.ts'
@@ -53,6 +54,7 @@ const Parts = ({ rows }: { rows: [string, string][] }) => <ul className="lines">
 
 export default function Home() {
   const { db, a, today, go } = useApp()
+  const due = reviewDue(db, today)
   const insights = useMemo(() => visible(db, buildInsights(db, a, today), today), [db, a, today])
   const brief = useMemo(() => briefing(db, a, today), [db, a, today])
   const spent = useMemo(() => spendingChanges(db, today), [db, today])
@@ -89,7 +91,7 @@ export default function Home() {
         </Tile>
       </div>
       <div className="grid">
-        <Card title="Do next" className="span2"><InsightList items={insights} limit={3} /></Card>
+        <Card title="Do next" className="span2" aside={<button className={due ? '' : 'quiet'} onClick={() => go(`review?kind=${due ?? 'weekly'}`)}>{due ? `${due === 'monthly' ? 'Monthly' : 'Weekly'} review due` : 'Review'}</button>}><InsightList items={insights} limit={3} /></Card>
         <Card title={spent ? `Spending in ${monthName(spent.month)}` : 'Spending'} aside={<button className="quiet" onClick={() => go('explore')}>Explore</button>}>
           {spent ? <>
             <p><b>{money(spent.total)}</b>, {spent.total === spent.before ? 'the same as' : `${money(Math.abs(spent.total - spent.before))} ${spent.total > spent.before ? 'more' : 'less'} than`} {monthName(spent.prior)}.</p>
