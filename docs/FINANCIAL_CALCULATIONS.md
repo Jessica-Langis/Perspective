@@ -71,6 +71,13 @@ payday today's pay was in neither the balance nor the forecast.
 
 Tests: `cashflow_tests.rs`, from `pay_that_arrived_early_is_not_expected_again`.
 
+## Extra-job pay received
+
+Changed 29 December 2026. Money and the briefing use one figure: income entries marked
+supplemental or naming an extra job's employer, plus extra-job or bonus paystubs with no
+matching deposit (10%, 5 days). A deposit with neither the mark nor the name, and no
+paystub, is not recognised.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

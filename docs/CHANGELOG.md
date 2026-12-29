@@ -1,5 +1,9 @@
 # Changelog
 
+## 29 December 2026, extra-job pay
+
+- "Extra-job pay this month" counts deposits, not only entered paystubs.
+
 ## 29 December 2026, nothing entered
 
 - Before anything is recorded, screens read Unknown or say what to add, not $0, "Met"

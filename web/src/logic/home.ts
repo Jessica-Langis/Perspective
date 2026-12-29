@@ -1,6 +1,6 @@
 // The figures on Home that are not already in the engine's answer.
-import { addMonths } from '../data/format.ts'
-import type { DB } from '../data/model.ts'
+import { addMonths, dayGap } from '../data/format.ts'
+import { list, type DB } from '../data/model.ts'
 import { facts } from './analytics.ts'
 import { merchantKey } from './rules.ts'
 
@@ -13,6 +13,29 @@ export function settled(db: DB, today: string) {
   const now = today.slice(0, 7)
   const months = new Set(facts(db, merchantKey).filter((r) => r.flow === 'Spending' && r.month < now).map((r) => r.month))
   return months.size >= 2
+}
+
+/** A paystub's take-home, worked out from its lines when net is not entered. */
+const takeHome = (p: any): number => p.net ?? p.gross - ['federalTax', 'socialSecurityTax', 'medicareTax', 'stateTax', 'waPaidLeave', 'waCares', 'traditional', 'roth', 'hsa', 'healthFsa', 'dependentCare', 'otherPretax', 'otherPosttax'].reduce((n, k) => n + (p[k] ?? 0), 0)
+
+/**
+ * Extra-job and bonus pay received in a month: deposits marked or recognised as
+ * supplemental, and any such paystub that has no deposit. Each pay counts once.
+ */
+export function extraPay(db: DB, month: string) {
+  const income = facts(db, merchantKey).filter((r) => r.flow === 'Income')
+  let total = income.filter((r) => r.month === month && r.incomeClass === 'supplemental').reduce((n, r) => n + r.amount, 0)
+  const used = new Set<string>()
+  for (const p of list(db, 'paychecks')) {
+    if (p.kind === 'summary' || String(p.payDate).slice(0, 7) !== month) continue
+    if (p.kind !== 'bonus' && !db.jobs.get(p.jobId)?.supplemental) continue
+    const net = takeHome(p)
+    const deposit = income.find((r) => !used.has(r.txnId) && Math.abs(r.amount - net) <= net / 10 && Math.abs(dayGap(r.date, p.payDate)) <= 5)
+    if (deposit) used.add(deposit.txnId)
+    // A supplemental deposit is already in the total, or belongs to its own month.
+    if (!deposit || deposit.incomeClass !== 'supplemental') total += net
+  }
+  return total
 }
 
 /** The biggest category changes between the last two full months. */

@@ -14,7 +14,7 @@ import { Rules } from './Documents.tsx'
 import { list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
 import { categorySide, moneySide, merchantKey, preview, historyOps, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
-import { hasCash, settled } from '../logic/home.ts'
+import { extraPay, hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
 const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
@@ -280,7 +280,7 @@ function Bills() {
 }
 
 function Income() {
-  const { db, a } = useApp()
+  const { db, a, today } = useApp()
   const months = new Map<string, number>()
   for (const l of a.spending.income) months.set(l.name, l.total)
   return (
@@ -290,7 +290,7 @@ function Income() {
       <Bars items={[...months].map(([key, value]) => ({ key, value }))} />
       <div className="stats">
         <Stat label="Regular take-home (monthly)" value={money(a.budget.baseline)} />
-        <Stat label="Extra-job pay this month" value={list(db, 'jobs').some((j) => j.supplemental) ? money(a.budget.supplemental) : '—'} />
+        <Stat label="Extra-job pay this month" value={list(db, 'jobs').some((j) => j.supplemental) ? money(extraPay(db, today.slice(0, 7))) : '—'} />
         <Stat label="Kept after tax, monthly" value={a.plan.supplemental ? money(a.plan.supplemental.monthly) : '—'} note={a.plan.supplemental ? `${(a.plan.supplemental.retentionBp / 100).toFixed(0)}% of gross` : 'No extra job recorded'} />
       </div>
       <p className="muted">Paychecks and taxes are under Plan, Taxes.</p>

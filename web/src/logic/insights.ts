@@ -3,6 +3,7 @@
 import { list, UNCAT_IN, UNCAT_OUT, type DB, type Txn } from '../data/model.ts'
 import { money, pct, addDays, addMonths, dayGap, monthName } from '../data/format.ts'
 import { coverage } from './documents.ts'
+import { extraPay } from './home.ts'
 import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
@@ -79,7 +80,7 @@ export function briefing(db: DB, a: any, today: string): { title: string; lines:
   lines.push(`Spending was ${money(spend)}${change(spend, measure(before, 'spending')!)}, leaving ${money(income - spend)}.`)
   if (a.budget.baseline) {
     lines.push(`Spending used ${pct(Math.round((spend * 10000) / a.budget.baseline))} of baseline take-home (${money(a.budget.baseline)}).`)
-    const extra = measure(now, 'supplemental')!
+    const extra = extraPay(db, month)
     if (extra > 0) {
       const relied = Math.max(0, spend - a.budget.baseline)
       lines.push(`Supplemental pay was ${money(extra)}; ${relied ? `${money(Math.min(relied, extra))} of it went to ordinary spending` : 'none of it was needed for ordinary spending'}.`)
