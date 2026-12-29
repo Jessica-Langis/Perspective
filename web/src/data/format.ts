@@ -11,6 +11,9 @@ export function dateText(d: string | null | undefined, today = new Date().toLoca
   const t = new Date(`${d.slice(0, 10)}${month ? '-01' : ''}T12:00:00`)
   return t.toLocaleDateString('en-US', month ? { month: 'short', year: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric', ...(d.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
 }
+/** The same, for dates written inside a sentence. Stored text and signatures are not changed. */
+export const friendlyDates = (text: string, today?: string) =>
+  text.replace(/(?<![\w-])\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?(?![\w-])/g, (d) => dateText(d, today))
 export const monthName = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 export const addDays = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
 export const addMonths = (m: string, n: number) => { const [y, mo] = m.split('-').map(Number); const i = y * 12 + mo - 1 + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}` }

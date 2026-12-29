@@ -22,6 +22,5 @@
 - Money → Activity is not grouped by day; the transaction list, net worth and
   income and bills are longer than three phone screens.
 - Goals, irregular costs and projects are three separate lists.
-- Some "What needs attention" titles still show dates as 2026-11-18.
 - See AUDIT_2026-12 for the remaining usability findings and ACCEPTANCE_CRITERIA
   for missing requirements.

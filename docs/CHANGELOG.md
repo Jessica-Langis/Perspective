@@ -1,5 +1,9 @@
 # Changelog
 
+## 28 December 2026, message dates
+
+- Dates inside "What needs attention" and the briefing read "Wed, Nov 18".
+
 ## 28 December 2026, documentation
 
 - Documentation brought up to date; screenshots retaken from sample data.

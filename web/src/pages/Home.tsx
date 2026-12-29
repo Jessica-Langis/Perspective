@@ -5,7 +5,7 @@ import { coverage, conditions, spendingChanges } from '../logic/home.ts'
 import { reviewDue } from '../logic/review.ts'
 import { Checklist } from '../ui/setup.tsx'
 import { Card, Empty, Bars } from '../ui/kit.tsx'
-import { money, pct, addDays, monthName, dateText } from '../data/format.ts'
+import { money, pct, addDays, monthName, dateText, friendlyDates } from '../data/format.ts'
 import { AffordButton } from '../ui/afford.tsx'
 import { briefing, buildInsights, safeId, visible, type Insight } from '../logic/insights.ts'
 
@@ -24,10 +24,10 @@ export function InsightList({ items, limit = 6 }: { items: Insight[]; limit?: nu
       <ul className="insights">{items.slice(0, all ? items.length : limit).map((i) => (
         <li key={i.id} className={i.level}>
           <details>
-            <summary><span className="tag">{LEVEL[i.level]}</span><span className="title">{i.title}</span>{i.impact ? <span className="impact">{money(i.impact)} {i.basis}</span> : null}</summary>
-            <p>{i.why}</p>
-            {i.action && <p><b>You could:</b> {i.action}</p>}
-            {!!i.evidence.length && <dl>{i.evidence.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+            <summary><span className="tag">{LEVEL[i.level]}</span><span className="title">{friendlyDates(i.title, today)}</span>{i.impact ? <span className="impact">{money(i.impact)} {i.basis}</span> : null}</summary>
+            <p>{friendlyDates(i.why, today)}</p>
+            {i.action && <p><b>You could:</b> {friendlyDates(i.action, today)}</p>}
+            {!!i.evidence.length && <dl>{i.evidence.map(([k, v]) => <div key={k}><dt>{friendlyDates(k, today)}</dt><dd>{friendlyDates(String(v), today)}</dd></div>)}</dl>}
             <div className="row">
               {i.txnIds?.length ? <button className="quiet" onClick={() => go(`money?ids=${i.txnIds!.slice(0, 40).join(',')}`)}>See the {i.txnIds.length} transactions</button> : null}
               {i.go === 'documents' && <button className="quiet" onClick={() => go('documents')}>Open Documents</button>}
@@ -118,7 +118,7 @@ export default function Home() {
           <Bars items={goals.map((g: any) => ({ key: g.name, value: g.allocated, mark: g.target }))} format={(v) => money(v)} />
           {!goals.length && <Empty>No savings goals yet.</Empty>}
         </Card>
-        <Card title={brief.title}><details><summary>Read the briefing</summary><div className="prose">{brief.lines.map((l) => <p key={l}>{l}</p>)}</div></details></Card>
+        <Card title={brief.title}><details><summary>Read the briefing</summary><div className="prose">{brief.lines.map((l) => <p key={l}>{friendlyDates(l, today)}</p>)}</div></details></Card>
       </div>
     </>
   )
