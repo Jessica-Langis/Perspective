@@ -1,5 +1,11 @@
 # Changelog
 
+## 29 December 2026, Home
+
+- Home leads with the answers: free until next pay, whether regular pay covers the
+  month, what needs you, and what changed. Bills, the outlook, goals and the briefing
+  are folded below, and a finished setup list is one line.
+
 ## 29 December 2026, set-aside
 
 - Money already in a goal is no longer saved for again, and the figure shows its yearly

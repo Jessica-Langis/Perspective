@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useApp } from '../ui/app.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
-import { coverage, conditions, spendingChanges, hasWealth, settled } from '../logic/home.ts'
+import { coverage, conditions, largestLater, spendingChanges, hasWealth, settled } from '../logic/home.ts'
 import { addMonths } from '../data/format.ts'
 import { reviewDue } from '../logic/review.ts'
 import { Checklist } from '../ui/setup.tsx'
-import { Card, Empty, Bars } from '../ui/kit.tsx'
+import { Card, Empty, Bars, Fold } from '../ui/kit.tsx'
 import { money, pct, addDays, monthName, dateText, friendlyDates } from '../data/format.ts'
 import { AffordButton } from '../ui/afford.tsx'
 import { briefing, buildInsights, safeId, visible, type Insight } from '../logic/insights.ts'
@@ -43,7 +43,7 @@ export function InsightList({ items, limit = 6 }: { items: Insight[]; limit?: nu
 }
 
 /** A headline figure that opens into what it is made of. */
-function Tile({ label, value, note, tone, children }: { label: string; value: string; note: string; tone?: 'good' | 'warn' | 'bad'; children: ReactNode }) {
+function Tile({ label, value, note, tone, children }: { label: string; value: string; note: ReactNode; tone?: 'good' | 'warn' | 'bad'; children: ReactNode }) {
   return (
     <details className="tile">
       <summary><span className="label">{label}</span><strong className={tone ?? ''}>{value}</strong><span className="note">{note}</span></summary>
@@ -68,6 +68,9 @@ export default function Home() {
   const toDo = checks.filter(([, ok]) => ok !== true).length
   const last = a.wealth.history.at(-2)
   const stale = a.wealth.lines.filter((l: any) => l.stale)
+  const later = safe.until ? largestLater(db, safe.until, today) : null
+  const extraOptional = cover && sure && cover.bp >= 10000 && !toDo
+  const rise = spent ? spent.changes.find((c) => (spent.total >= spent.before ? c.now > c.before : c.now < c.before)) : undefined
   const soon = a.cash.events.filter((e: any) => e.amount < 0 && e.date <= addDays(today, 14))
   const goals = a.plan.chosen.goals
   const horizons = a.plan.monthly ? a.scenarios.results[0]?.horizons.filter((h: any) => [3, 6, 12, 24].includes(h.months)) ?? [] : []
@@ -77,54 +80,62 @@ export default function Home() {
   ].sort((x, y) => x[1].localeCompare(y[1]))
   return (
     <>
-      <Checklist />
-      <div className="tiles">
-        <Tile label={`Available until ${safe.until ? dateText(safe.until) : 'next pay'}`} value={a.cash.everydayKnown ? money(safe.amount) : 'Unknown'} tone={a.cash.everydayKnown && safe.amount < 0 ? 'bad' : undefined} note={a.cash.everydayKnown ? !sure ? 'early estimate: set usual spending' : 'after bills, reserves and floor' : 'import transactions or set targets'}>
+      <Checklist when="starting" />
+      <div className="home">
+        <Tile label={safe.until ? `Free until ${dateText(safe.until)}` : 'Free until next pay'} value={a.cash.everydayKnown ? money(safe.amount) : 'Unknown'} tone={a.cash.everydayKnown && safe.amount < 0 ? 'bad' : undefined}
+          note={<>{a.cash.everydayKnown ? `Cash ${money(safe.cash)} · committed ${money(safe.cash - safe.amount)}${sure ? '' : ' · early estimate: set usual spending'}` : 'Import transactions or set targets'}
+            {later && <><br />Still ahead: {later.label} {money(later.amount)}, {dateText(later.date)}</>}</>}>
           <Parts rows={[['Cash and checking', money(safe.cash)], ...safe.obligations.map((o: any): [string, string] => [`${o.label}, ${dateText(o.dueDate)}`, money(-o.amount)]), ['Reserved', money(-safe.reserved)], ['Cash floor', money(-safe.floor)], ['Everyday spending until then', safe.everyday === null ? 'Unknown' : money(-safe.everyday)]]} />
           <button className="quiet" onClick={() => go('money?tab=Income and bills')}>Bills and forecast</button>
         </Tile>
-        <Tile label="Regular pay" value={cover ? pct(cover.bp) : 'Unknown'} tone={cover && sure ? (cover.bp >= 10000 ? 'good' : 'warn') : undefined}
-          note={cover === null ? 'needs pay and spending' : !sure ? 'early estimate: set usual spending' : `${cover.bp >= 10000 ? 'covers the month' : 'falls short'}${toDo ? ` · ${toDo} to do` : ' · extra work optional'}`}>
-          {cover && <Parts rows={[['Regular take-home a month', money(cover.baseline)], ['Spending, debt payments and tax', money(cover.required)]]} />}
+        <Tile label="Regular pay covers the month" value={cover === null ? 'Unknown' : cover.bp >= 10000 ? 'Yes' : 'No'} tone={cover && sure ? (cover.bp >= 10000 ? 'good' : 'warn') : undefined}
+          note={cover === null ? 'Needs pay and spending' : `${money(cover.baseline)} in · ${money(cover.required)} needed · ${!sure ? 'early estimate: set usual spending' : extraOptional ? 'extra work optional' : toDo ? `${toDo} to do before extra work is optional` : 'extra work still needed'}`}>
           <ul className="lines">{checks.map(([name, ok, note]) => <li key={name}><span>{ok === null ? '? ' : ok ? '✓ ' : '✗ '}{name}<br /><small>{note}</small></span></li>)}</ul>
           <button className="quiet" onClick={() => go('plan')}>Test stepping back</button>
         </Tile>
-        <Tile label="Net worth" value={known ? money(totals.net) : 'Unknown'} note={!known ? 'enter your balances' : [last ? `${totals.net >= last.net ? '▲' : '▼'} ${money(Math.abs(totals.net - last.net))} since ${dateText(last.date)}` : `debts ${money(totals.debts)}`, stale.length ? `${stale.length} old` : ''].filter(Boolean).join(' · ')}>
-          <Parts rows={[['Liquid', money(totals.liquid)], ['Retirement', money(totals.retirement)], ['Property and other', money(totals.property)], ['Debts', money(-totals.debts)]]} />
-          {!!stale.length && <p className="warn">Old values: {stale.map((l: any) => l.name).join(', ')}.</p>}
-          <div className="row"><BalancesButton /><button className="quiet" onClick={() => go('wealth')}>Every item</button></div>
-        </Tile>
+        <Card title="Needs you" aside={<button className={due ? '' : 'quiet'} onClick={() => go(`review?kind=${due ?? 'weekly'}`)}>{due ? `${due === 'monthly' ? 'Monthly' : 'Weekly'} review due` : 'Review'}</button>}><InsightList items={insights} limit={3} /></Card>
+        <section className="changed" aria-label="What changed">
+          <h2>What changed</h2>
+          <Tile label={spent ? `Spending in ${monthName(spent.month)}` : 'Spending'} value={spent ? (spent.total === spent.before ? 'No change' : `${spent.total > spent.before ? '▲' : '▼'} ${money(Math.abs(spent.total - spent.before))}`) : 'Unknown'}
+            note={!spent ? 'Two full months are needed to compare' : `${money(spent.total)}, against ${monthName(spent.prior)}${rise ? ` · mostly ${rise.name}` : ''}`}>
+            {spent && <Parts rows={spent.changes.map((c): [string, string] => [c.name, `${c.now > c.before ? '▲' : '▼'} ${money(Math.abs(c.now - c.before))}`])} />}
+            <button className="quiet" onClick={() => go('explore')}>Explore</button>
+          </Tile>
+          <Tile label="Net worth" value={known ? money(totals.net) : 'Unknown'} note={!known ? 'Enter your balances' : [last ? `${totals.net >= last.net ? '▲' : '▼'} ${money(Math.abs(totals.net - last.net))} since ${dateText(last.date)}` : `debts ${money(totals.debts)}`, stale.length ? `${stale.length} old` : ''].filter(Boolean).join(' · ')}>
+            <Parts rows={[['Liquid', money(totals.liquid)], ['Retirement', money(totals.retirement)], ['Property and other', money(totals.property)], ['Debts', money(-totals.debts)]]} />
+            {!!stale.length && <p className="warn">Old values: {stale.map((l: any) => l.name).join(', ')}.</p>}
+            <div className="row"><BalancesButton /><button className="quiet" onClick={() => go('wealth')}>Every item</button></div>
+          </Tile>
+        </section>
       </div>
-      <div className="grid">
-        <Card title="Do next" className="span2" aside={<button className={due ? '' : 'quiet'} onClick={() => go(`review?kind=${due ?? 'weekly'}`)}>{due ? `${due === 'monthly' ? 'Monthly' : 'Weekly'} review due` : 'Review'}</button>}><InsightList items={insights} limit={3} /></Card>
-        <Card title={spent ? `Spending in ${monthName(spent.month)}` : 'Spending'} aside={<button className="quiet" onClick={() => go('explore')}>Explore</button>}>
-          {spent ? <>
-            <p><b>{money(spent.total)}</b>, {spent.total === spent.before ? 'the same as' : `${money(Math.abs(spent.total - spent.before))} ${spent.total > spent.before ? 'more' : 'less'} than`} {monthName(spent.prior)}.</p>
-            <Parts rows={spent.changes.map((c): [string, string] => [c.name, `${c.now > c.before ? '▲' : '▼'} ${money(Math.abs(c.now - c.before))}`])} />
-          </> : <Empty>Two full months of spending are needed to compare.</Empty>}
-        </Card>
-        <Card title="Next 14 days" aside={<button className="quiet" onClick={() => go('money?tab=Income and bills')}>All bills</button>}>
-          {soon.length ? <>
-            <p><b>{soon.length} payment{soon.length === 1 ? '' : 's'}, {money(-soon.reduce((n: number, e: any) => n + e.amount, 0))}</b></p>
-            <ul className="lines">{soon.slice(0, 6).map((e: any) => <li key={e.label + e.date}><span>{e.label}{e.overdue && <em className="bad"> overdue</em>}</span><span className="muted">{dateText(e.date)}</span><b>{money(-e.amount)}</b></li>)}</ul>
-          </> : <Empty>Nothing scheduled. Add bills under Money, Income and bills.</Empty>}
-        </Card>
-        <Card title="Ahead" aside={<><AffordButton /><button className="quiet" onClick={() => go('plan')}>Plan</button></>}>
-          {!!dates.length && <Parts rows={dates.slice(0, 4).map(([name, date]): [string, string] => [name, dateText(date)])} />}
-          {!sure && !!horizons.length && <p className="muted">Set what you usually spend, or import two months, to see savings and debt ahead.</p>}
-          {sure && !!horizons.length && <table className="compare">
-            <thead><tr><th>In</th><th className="num">Savings</th><th className="num">Debt</th><th className="num">Net worth</th></tr></thead>
-            <tbody>{horizons.map((h: any) => <tr key={h.months}><th>{h.months} mo</th><td className="num">{money(h.savings)}</td><td className="num">{money(h.debt)}</td><td className="num">{money(h.netWorth)}</td></tr>)}</tbody>
-          </table>}
-          {!horizons.length && !dates.length && <Empty>Add pay, spending and goals to see what is ahead.</Empty>}
-          {sure && !!horizons.length && <p className="muted">On the current plan and your own assumptions; not a promise.</p>}
-        </Card>
-        <Card title="Goals" aside={<button className="quiet" onClick={() => go('plan?tab=Goals and debt')}>Edit</button>}>
-          <Bars items={goals.map((g: any) => ({ key: g.name, value: g.allocated, mark: g.target }))} format={(v) => money(v)} />
-          {!goals.length && <Empty>No savings goals yet.</Empty>}
-        </Card>
-        {briefed && <Card title={brief.title}><details><summary>Read the briefing</summary><div className="prose">{brief.lines.map((l) => <p key={l}>{friendlyDates(l, today)}</p>)}</div></details></Card>}
+      <div className="home-more">
+        <Fold title={soon.length ? `Coming up · ${soon.length} payment${soon.length === 1 ? '' : 's'}, ${money(-soon.reduce((n: number, e: any) => n + e.amount, 0))}` : 'Coming up · nothing in 14 days'}>
+          <Card title="Next 14 days" aside={<button className="quiet" onClick={() => go('money?tab=Income and bills')}>All bills</button>}>
+            {soon.length ? <ul className="lines">{soon.slice(0, 6).map((e: any) => <li key={e.label + e.date}><span>{e.label}{e.overdue && <em className="bad"> overdue</em>}</span><span className="muted">{dateText(e.date)}</span><b>{money(-e.amount)}</b></li>)}</ul>
+              : <Empty>Nothing scheduled. Add bills under Money, Income and bills.</Empty>}
+          </Card>
+        </Fold>
+        <Fold title="Ahead">
+          <Card title="Ahead" aside={<><AffordButton /><button className="quiet" onClick={() => go('plan')}>Plan</button></>}>
+            {!!dates.length && <Parts rows={dates.slice(0, 4).map(([name, date]): [string, string] => [name, dateText(date)])} />}
+            {!sure && !!horizons.length && <p className="muted">Set what you usually spend, or import two months, to see savings and debt ahead.</p>}
+            {sure && !!horizons.length && <table className="compare">
+              <thead><tr><th>In</th><th className="num">Savings</th><th className="num">Debt</th><th className="num">Net worth</th></tr></thead>
+              <tbody>{horizons.map((h: any) => <tr key={h.months}><th>{h.months} mo</th><td className="num">{money(h.savings)}</td><td className="num">{money(h.debt)}</td><td className="num">{money(h.netWorth)}</td></tr>)}</tbody>
+            </table>}
+            {!horizons.length && !dates.length && <Empty>Add pay, spending and goals to see what is ahead.</Empty>}
+            {sure && !!horizons.length && <p className="muted">On the current plan and your own assumptions; not a promise.</p>}
+          </Card>
+        </Fold>
+        <Fold title="Goals">
+          <Card title="Goals" aside={<button className="quiet" onClick={() => go('plan?tab=Goals and debt')}>Edit</button>}>
+            <Bars items={goals.map((g: any) => ({ key: g.name, value: g.allocated, mark: g.target }))} format={(v) => money(v)} />
+            {!goals.length && <Empty>No savings goals yet.</Empty>}
+          </Card>
+        </Fold>
+        {briefed && <Fold title={brief.title}><Card title="Briefing"><div className="prose">{brief.lines.map((l) => <p key={l}>{friendlyDates(l, today)}</p>)}</div></Card></Fold>}
       </div>
+      <Checklist when="done" />
     </>
   )
 }
