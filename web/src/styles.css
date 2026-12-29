@@ -114,7 +114,9 @@ polyline.s0 { stroke: var(--s0); } polyline.s1 { stroke: var(--s1); stroke-dasha
 .legend { display: flex; flex-wrap: wrap; gap: .75rem; } .legend span::before { content: "━ "; } .legend .s0::before { color: var(--s0); } .legend .s1::before { content: "┅ "; color: var(--s1); } .legend .s2::before { content: "┈ "; color: var(--s2); }
 
 .insights, .lines, .checks { list-style: none; margin: 0; padding: 0; }
-.insights li { border-bottom: 1px solid var(--line); }
+.insights li { border-bottom: 1px solid var(--line); display: flex; gap: .5rem; align-items: flex-start; }
+.insights li > details { flex: 1; min-width: 0; }
+.insights .fix { flex-shrink: 0; margin-top: .45rem; }
 .insights summary { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; padding: .65rem 0; cursor: pointer; }
 .insights .title { flex: 1; min-width: 60%; font-weight: 600; }
 .impact { font-variant-numeric: tabular-nums; color: var(--soft); font-size: .88rem; }

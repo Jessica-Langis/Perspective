@@ -19,11 +19,13 @@ export function buildInsights(db: DB, a: any, today: string): Insight[] {
   const add = (i: Omit<Insight, 'signature'>) => out.push({ ...i, signature: `${i.impact ?? ''}|${i.title}` })
 
   for (const r of a.guidance.recommendations) add({ id: r.id, level: r.tier === 1 ? 'act' : r.tier === 2 ? 'watch' : 'idea', title: r.title, why: r.rationale,
-    action: r.action ?? undefined, impact: r.impact, basis: r.impactBasis, evidence: [...r.data.map((d: any) => [d.label, d.value]), ...(r.tradeoff ? [['Trade-off', r.tradeoff]] : [])], go: r.page })
+    action: r.action ?? undefined, impact: r.impact, txnIds: a.insights.opportunities?.find((o: any) => r.id === `spend-${o.title}`)?.rows.map((x: any) => x.txnId), basis: r.impactBasis, evidence: [...r.data.map((d: any) => [d.label, d.value]), ...(r.tradeoff ? [['Trade-off', r.tradeoff]] : [])], go: r.page })
 
   for (const c of a.insights.creep ?? []) add({ id: `creep-${c.category}`, level: 'watch', title: `${c.category} spending is rising`, why: `Compared ${c.compared}: ${money(c.before)} then, ${money(c.now)} now.`,
     impact: c.now - c.before, basis: 'a month more', evidence: [['Change', pct(c.changeBp)], ['Confidence', c.confidence]], txnIds: c.rows.map((x: any) => x.txnId) })
-  for (const n of a.insights.anomalies ?? []) add({ id: `odd-${n.rows[0]?.txnId ?? n.title}`, level: 'watch', title: n.title, why: n.why, evidence: [['Amount', money(n.amount, true)], ['Usual', money(n.usual, true)]], txnIds: n.rows.map((x: any) => x.txnId) })
+  // Spending already filed under a project was planned, so it is not unusual.
+  const planned = (rows: any[]) => rows.length > 0 && rows.every((x) => db.txns.get(x.txnId)?.projectId)
+  for (const n of (a.insights.anomalies ?? []).filter((x: any) => !planned(x.rows))) add({ id: `odd-${n.rows[0]?.txnId ?? n.title}`, level: 'watch', title: n.title, why: n.why, evidence: [['Amount', money(n.amount, true)], ['Usual', money(n.usual, true)]], txnIds: n.rows.map((x: any) => x.txnId) })
 
   for (const r of a.recurring) if (r.high > r.low && r.rows.length >= 3) {
     const last = r.rows.at(-1).amount, before = r.rows.at(-2).amount

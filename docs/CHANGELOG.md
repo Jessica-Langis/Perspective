@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, Needs you
+
+- Shorter messages, each with a button that goes where it is fixed. Purchases filed
+  under a project are no longer called unusual.
+
 ## 29 December 2026, Home
 
 - Home leads with the answers: free until next pay, whether regular pay covers the
