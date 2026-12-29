@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
-import { conditions } from '../logic/home.ts'
+import { conditions, hasWealth } from '../logic/home.ts'
 import { Waterfall } from '../ui/monthly.tsx'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, Fold, typed, type Field } from '../ui/kit.tsx'
@@ -14,14 +14,14 @@ const STRATEGY: Record<string, string> = { avalanche: 'Highest rate first', snow
 
 function Goals() {
   const { db, a } = useApp()
-  const p = a.plan
+  const p = a.plan, known = hasWealth(db)
   return (
     <>
       <div className="stats">
         <Stat label="Free to direct" value={money(p.monthly?.free ?? null)} note={p.gap > 0 ? `${money(p.gap)} short each month` : 'a month, to debt and savings'} tone={p.gap > 0 ? 'bad' : undefined} />
-        <Stat label="Total debt" value={money(p.totalDebt)} />
-        <Stat label="Debt-free" value={p.chosen.debtFree ? dateText(p.chosen.debtFree) : 'Not yet known'} note={STRATEGY[p.chosen.strategy]} />
-        <Stat label="Interest ahead" value={money(p.chosen.interest)} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
+        <Stat label="Total debt" value={known ? money(p.totalDebt) : 'Unknown'} note={known ? undefined : 'no balances entered'} />
+        <Stat label="Debt-free" value={!known ? 'Not yet known' : !p.totalDebt ? 'No debt' : p.chosen.debtFree ? dateText(p.chosen.debtFree) : 'Not yet known'} note={STRATEGY[p.chosen.strategy]} />
+        <Stat label="Interest ahead" value={known ? money(p.chosen.interest) : 'Unknown'} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
       </div>
       <Waterfall monthly={p.monthly} />
       <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} fresh={() => ({ ...(db.buckets.size ? { kind: 'sinking' } : { kind: 'emergency', name: 'Emergency fund' }), priority: 1, targetDate: '', accountId: '', plannedCostId: '', allocated: 0 })}
@@ -38,6 +38,7 @@ function Goals() {
 function Debts() {
   const { db, a, store, canEdit } = useApp()
   const p = a.plan
+  const known = hasWealth(db)
   // The same forecast Home shows, month by month.
   const now = a.scenarios.results[0]
   const [open, setOpen] = useState<any>(null)
@@ -50,14 +51,14 @@ function Debts() {
   return (
     <>
       <Card title="Debts">
-        <Table rows={p.debts} keyOf={(d: any) => d.accountId} onRow={canEdit ? (d: any) => { openedRev.current = db.debtTerms.get(d.accountId)?._rev; setOpen(d) } : undefined} empty="No debts with a balance."
+        <Table rows={p.debts} keyOf={(d: any) => d.accountId} onRow={canEdit ? (d: any) => { openedRev.current = db.debtTerms.get(d.accountId)?._rev; setOpen(d) } : undefined} empty={known ? 'No debts with a balance.' : 'No balances entered yet.'}
           columns={[{ head: 'Debt', cell: (d: any) => d.name }, { head: 'Owed', num: true, cell: (d: any) => money(d.owed), sort: (d: any) => d.owed }, { head: 'Rate', num: true, cell: (d: any) => (d.terms ? pct(d.terms.aprBp) : <span className="warn">Enter terms</span>) },
             { head: 'Payment', num: true, cell: (d: any) => (d.terms ? money(d.terms.minimum) : '—') }, { head: 'Paid off', cell: (d: any) => { const x = p.chosen.payoffs.find((y: any) => y.name === d.name); return x?.excluded ? 'As required' : dateText(x?.date) } }]} />
         {open && <Sheet title={`Terms · ${open.name}`} onClose={() => setOpen(null)}>
           <Form fields={terms} value={{ dueDay: 1, ...open.terms }} onSave={async (v) => { assertUnchanged(store.db, 'debtTerms', open.accountId, openedRev.current); await store.apply([{ c: 'debtTerms', id: open.accountId, v: { ...v, id: open.accountId, accountId: open.accountId } }], 'Save debt terms'); setOpen(null) }} />
         </Sheet>}
       </Card>
-      <Card title="Debt and savings ahead"><LineChart series={[{ name: 'Debt', points: now.monthlyDebt }, { name: 'Savings', points: now.monthlySavings }]} labels={['Today', `${now.monthlyDebt.length - 1} months`]} />{p.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}</Card>
+      <Card title="Debt and savings ahead">{known ? <LineChart series={[{ name: 'Debt', points: now.monthlyDebt }, { name: 'Savings', points: now.monthlySavings }]} labels={['Today', `${now.monthlyDebt.length - 1} months`]} /> : <Empty>Enter account balances to see this.</Empty>}{p.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}</Card>
       <Fold title="Compare strategies and savings shares">
       <div className="grid">
         <Card title="Strategies compared">
@@ -118,7 +119,7 @@ function PayTax() {
           ? <Stat label={provisional.estimate < 0 ? 'Refund, provisional' : 'Still to pay, provisional'} value={money(Math.abs(provisional.estimate))} note={provisional.note} tone="warn" />
           : <Stat label={t.balance !== null && t.balance < 0 ? 'Projected refund' : 'Projected still to pay'} value={t.balance === null ? 'Unknown' : money(Math.abs(t.balance))} />}
         <Stat label="Extra per paycheck to avoid a tax penalty" value={t.extraForSafeHarbor === null ? '—' : money(t.extraForSafeHarbor)} />
-        <Stat label="Tax reserve" value={money(a.plan.taxReserve)} note={a.taxReserve.totalGap > 0 ? `${money(a.taxReserve.totalGap)} short; save ${money(a.taxReserve.requiredPerPaycheck)} a paycheck` : 'covers what is entered'} tone={a.taxReserve.totalGap > 0 ? 'warn' : undefined} />
+        <Stat label="Tax reserve" value={a.plan.taxReserve || db.taxItems.size ? money(a.plan.taxReserve) : 'Unknown'} note={a.taxReserve.totalGap > 0 ? `${money(a.taxReserve.totalGap)} short; save ${money(a.taxReserve.requiredPerPaycheck)} a paycheck` : db.taxItems.size ? 'covers what is entered' : 'no tax amounts entered'} tone={a.taxReserve.totalGap > 0 ? 'warn' : undefined} />
       </div>
       {!!t.withheldBecause.length && <Card title="Why some figures are withheld"><ul>{t.withheldBecause.map((r: string) => <li key={r}>{r}</li>)}</ul></Card>}
       <Fold title={`Contribution limits ${lim.year}`}>
@@ -183,16 +184,19 @@ function Scenarios() {
     { k: 'replaces', label: 'Replaces an existing cost', type: 'select', options: [['', 'Nothing'], ...a.scenarios.replaceable.map((r: any): [string, string] => [r.id, r.name])], show: is('recurring', 'oneTime') },
   ]
   const results = a.scenarios.results
+  // A projection from nothing is a row of zeros, which reads as an answer.
+  const forecastable = hasWealth(db) && a.budget.baseline !== null
   const at = (r: any) => r.horizons.find((h: any) => h.months === months) ?? r.horizons.at(-1)
   const save = (s: any) => store.apply([{ c: 'scenarios', id: s.id, v: s }], 'Save scenario')
   const metrics: [string, (r: any) => any][] = [['Free to direct each month', (r) => money(at(r).sparePerMonth)], ['Savings', (r) => money(at(r).savings)], ['Debt', (r) => money(at(r).debt)], ['Interest paid', (r) => money(at(r).interest)], ['Unfunded shortfall', (r) => <span className={at(r).shortfall ? 'bad' : ''}>{money(at(r).shortfall)}</span>], ['Retirement savings', (r) => money(at(r).retirement)], ['Net worth', (r) => money(at(r).netWorth)], ['Against current path', (r) => money(at(r).againstCurrent)], ['Debt-free', (r) => dateText(r.debtFree)], ['First shortfall', (r) => (r.firstShortfall ? dateText(r.firstShortfall) : 'None')], ['Works without extra jobs', (r) => (at(r).independent ? '✓ Yes' : '✗ No')]]
   return (
     <>
-      <Card title="Compare paths" aside={<label>After<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[3, 6, 12, 24, 36, 60].map((m) => <option key={m} value={m}>{m} months</option>)}</select></label>}>
+      {!forecastable && <Card title="Compare paths"><Empty>Add pay and account balances to compare paths.</Empty></Card>}
+      {forecastable && <Card title="Compare paths" aside={<label>After<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[3, 6, 12, 24, 36, 60].map((m) => <option key={m} value={m}>{m} months</option>)}</select></label>}>
         <div className="scroll"><table className="compare"><thead><tr><th>Measure</th>{results.map((r: any) => <th key={r.name} className="num">{r.name}</th>)}</tr></thead>
           <tbody>{metrics.map(([name, get]) => <tr key={name}><th>{name}</th>{results.map((r: any) => <td key={r.name} className="num">{get(r)}</td>)}</tr>)}</tbody></table></div>
         {results.flatMap((r: any) => r.notes.map((n: string) => <p key={r.name + n} className="muted">{r.name}: {n}</p>))}
-      </Card>
+      </Card>}
       <Card title="Your scenarios" aside={canEdit && <button className="quiet" onClick={() => setNaming(true)}>Start blank</button>}>
         <div className="row templates"><AffordButton className="" /><AffordButton template="job" /><AffordButton template="monthly" /></div>
         {naming && <Sheet title="New scenario" onClose={() => setNaming(false)}>
@@ -228,7 +232,7 @@ function Independence() {
   const test = useMemo(() => engine('analyze', { ...world, scenarios: [{ id: 'x', name: 'Without', changes, baseVersion: 0 }] }).scenarios.results, [db, today, off.join(), cost])
   const [now, without] = test
   const h = (r: any, m: number) => r.horizons.find((x: any) => x.months === m)
-  const checks = conditions(a, money)
+  const checks = conditions(db, a, money)
   return (
     <>
       <div className="stats">
@@ -243,9 +247,9 @@ function Independence() {
       <Card title="Test stepping back">
         <div className="filters">{jobs.map((j) => <label key={j.id} className="check"><input type="checkbox" checked={off.includes(j.id)} onChange={() => setOff(off.includes(j.id) ? off.filter((x) => x !== j.id) : [...off, j.id])} />End {j.employer}</label>)}<label>Higher expenses ($ a month)<input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} /></label></div>
         {!jobs.length && <Empty>Mark a job as supplemental under Money, Income and bills.</Empty>}
-        <div className="scroll"><table className="compare"><thead><tr><th>In 12 months</th><th className="num">As now</th><th className="num">Stepping back</th></tr></thead><tbody>
+        {!(hasWealth(db) && a.budget.baseline !== null) ? <Empty>Add pay and account balances to test this.</Empty> : <div className="scroll"><table className="compare"><thead><tr><th>In 12 months</th><th className="num">As now</th><th className="num">Stepping back</th></tr></thead><tbody>
           {([['Free to direct each month', 'sparePerMonth'], ['Savings', 'savings'], ['Debt', 'debt'], ['Unfunded shortfall', 'shortfall'], ['Retirement contributions', 'contributed'], ['Net worth', 'netWorth']] as const).map(([name, k]) => <tr key={k}><th>{name}</th><td className="num">{money(h(now, 12)[k])}</td><td className="num">{money(h(without, 12)[k])}</td></tr>)}
-          <tr><th>Debt-free</th><td className="num">{dateText(now.debtFree)}</td><td className="num">{dateText(without.debtFree)}</td></tr></tbody></table></div>
+          <tr><th>Debt-free</th><td className="num">{dateText(now.debtFree)}</td><td className="num">{dateText(without.debtFree)}</td></tr></tbody></table></div>}
         <p className="muted">For reduced hours or lower pay, add a “Pay or hours change” scenario.</p>
       </Card>
       {!!a.guidance.path.length && <Card title="The requirement over time"><LineChart series={[{ name: 'Needed', points: a.guidance.path.map((s: any) => s.needed) }, { name: 'Baseline pay', points: a.guidance.path.map((s: any) => s.pay) }]} labels={[a.guidance.path[0].month, a.guidance.path.at(-1).month]} /><p className="muted">Required payments end and dated goals pass; spending and tax held as now.</p></Card>}

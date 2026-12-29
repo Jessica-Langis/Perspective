@@ -61,7 +61,7 @@ export default function Home() {
   const brief = useMemo(() => briefing(db, a, today), [db, a, today])
   const spent = useMemo(() => spendingChanges(db, today), [db, today])
   const safe = a.cash.safe, cover = coverage(a), totals = a.wealth.totals
-  const checks = conditions(a, money)
+  const checks = conditions(db, a, money)
   const known = hasWealth(db), sure = settled(db, today)
   const lastMonth = addMonths(today.slice(0, 7), -1)
   const briefed = [...db.txns.values()].some((t) => String(t.date).startsWith(lastMonth) && !t.postings.some((p: any) => p.accountId === 'opening-balances'))

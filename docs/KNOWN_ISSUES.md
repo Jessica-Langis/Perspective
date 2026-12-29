@@ -11,7 +11,6 @@ Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
   arrives early and is forecast again.
 - "Extra-job pay this month" counts entered paystubs only.
 - Three different monthly figures can be shown for money to set aside.
-- With no records, some items read "Met" or $0 instead of Unknown.
 
 Earlier:
 

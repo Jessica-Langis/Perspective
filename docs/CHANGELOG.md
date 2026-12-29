@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, nothing entered
+
+- Before anything is recorded, screens read Unknown or say what to add, not $0, "Met"
+  or a debt-free date.
+
 ## 29 December 2026, pay received early
 
 - Pay already deposited is no longer forecast again, and today's pay shows as coming

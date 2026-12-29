@@ -14,7 +14,7 @@ import { Rules } from './Documents.tsx'
 import { list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
 import { categorySide, moneySide, merchantKey, preview, historyOps, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
-import { settled } from '../logic/home.ts'
+import { hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
 const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
@@ -199,8 +199,8 @@ function BudgetTab() {
       <div className="filters"><button className="quiet" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button><h3>{monthName(month)}</h3><button className="quiet" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button></div>
       <div className="stats">
         <Stat label="Regular take-home" value={money(b.baseline)} note="A month, without extra jobs" />
-        <Stat label="Spent" value={money(b.actualTotal)} note={`Targets ${money(b.targetTotal)}`} />
-        <Stat label="Set aside for irregular costs" value={money(b.setAside)} note="each month" />
+        <Stat label="Spent" value={db.txns.size ? money(b.actualTotal) : 'Unknown'} note={db.targets.size ? `Targets ${money(b.targetTotal)}` : 'No targets set'} />
+        <Stat label="Set aside for irregular costs" value={db.planned.size ? money(b.setAside) : 'None entered'} note="each month" />
         <Stat label="Left from regular pay" value={money(a.plan.monthly?.left ?? null)} note="a month, as things stand now" tone={a.plan.monthly && a.plan.monthly.left < 0 ? 'bad' : undefined} />
       </div>
       <Waterfall monthly={a.plan.monthly} />
@@ -247,7 +247,7 @@ function Bills() {
     <>
       <div className="stats">
         <Stat label="Take-home a month" value={takeHome === null ? 'Unknown' : money(takeHome)} note={takeHome === null ? 'Add your jobs above' : 'from your jobs'} />
-        <Stat label="Scheduled bills a month" value={money(a.monthlyBills)} />
+        <Stat label="Scheduled bills a month" value={list(db, 'schedules').some((s) => s.kind !== 'income') ? money(a.monthlyBills) : 'None entered'} />
         <Stat label="Left from regular pay" value={money(a.plan.monthly?.left ?? null)} note="after bills, debts, spending and tax" tone={a.plan.monthly && a.plan.monthly.left < 0 ? 'bad' : undefined} />
       </div>
       <Waterfall monthly={a.plan.monthly} />
@@ -256,10 +256,10 @@ function Bills() {
         <p key={d.scheduleId} className="warn" role="status">“{d.name}” looks like your pay from {d.employer}, which the job already brings in, so it is counted once.{' '}
           {canEdit && <button className="quiet" onClick={() => run(() => store.apply([{ c: 'schedules', id: d.scheduleId, v: { ...db.schedules.get(d.scheduleId)!, separate: true } }], 'Count as separate income'), 'Now counted as well')}>It is separate income</button>}</p>))}
       <Card title="Balance ahead">
-        {!settled(db, today) && <p className="warn">Early estimate: everyday spending is not recorded yet, so these balances are likely too high.</p>}
-        {careful ? <><LineChart series={cash.scenarios.map((s: any) => ({ name: s.mode === 'conservative' ? 'Cautious' : s.mode === 'planned' ? 'Budgeted' : 'Usual', points: s.points.map((p: any) => p.balance) }))} labels={[careful.points[0]?.date, careful.points.at(-1)?.date]} />
-          <p>{careful.belowZero ? <span className="bad">▲ Cautious forecast goes below zero on {dateText(careful.belowZero)}.</span> : careful.belowFloor ? <span className="warn">● Dips below what you keep in checking on {dateText(careful.belowFloor)}.</span> : <span className="good">✓ Stays above what you keep in checking. Lowest: {money(careful.lowest.balance)} on {dateText(careful.lowest.date)}.</span>}</p></> : <Empty>Add a checking account to forecast.</Empty>}
-        {cash.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
+        {hasCash(db) && !settled(db, today) && <p className="warn">Early estimate: everyday spending is not recorded yet, so these balances are likely too high.</p>}
+        {careful && hasCash(db) ? <><LineChart series={cash.scenarios.map((s: any) => ({ name: s.mode === 'conservative' ? 'Cautious' : s.mode === 'planned' ? 'Budgeted' : 'Usual', points: s.points.map((p: any) => p.balance) }))} labels={[careful.points[0]?.date, careful.points.at(-1)?.date]} />
+          <p>{careful.belowZero ? <span className="bad">▲ Cautious forecast goes below zero on {dateText(careful.belowZero)}.</span> : careful.belowFloor ? <span className="warn">● Dips below what you keep in checking on {dateText(careful.belowFloor)}.</span> : <span className="good">✓ Stays above what you keep in checking. Lowest: {money(careful.lowest.balance)} on {dateText(careful.lowest.date)}.</span>}</p></> : <Empty>Enter what is in checking to forecast.</Empty>}
+        {hasCash(db) && cash.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
       </Card>
       <Card title="Coming up">
         <Table rows={cash.events} keyOf={(e: any) => e.label + e.date + e.scheduleId} page={8}
@@ -280,7 +280,7 @@ function Bills() {
 }
 
 function Income() {
-  const { a } = useApp()
+  const { db, a } = useApp()
   const months = new Map<string, number>()
   for (const l of a.spending.income) months.set(l.name, l.total)
   return (
@@ -290,7 +290,7 @@ function Income() {
       <Bars items={[...months].map(([key, value]) => ({ key, value }))} />
       <div className="stats">
         <Stat label="Regular take-home (monthly)" value={money(a.budget.baseline)} />
-        <Stat label="Extra-job pay this month" value={money(a.budget.supplemental)} />
+        <Stat label="Extra-job pay this month" value={list(db, 'jobs').some((j) => j.supplemental) ? money(a.budget.supplemental) : '—'} />
         <Stat label="Kept after tax, monthly" value={a.plan.supplemental ? money(a.plan.supplemental.monthly) : '—'} note={a.plan.supplemental ? `${(a.plan.supplemental.retentionBp / 100).toFixed(0)}% of gross` : 'No extra job recorded'} />
       </div>
       <p className="muted">Paychecks and taxes are under Plan, Taxes.</p>
