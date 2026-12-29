@@ -1,5 +1,9 @@
 # Changelog
 
+## 29 December 2026, usual spending
+
+- A few days of entries are no longer multiplied up into a month's spending.
+
 ## 29 December 2026, layout, phone and consistency (not yet published)
 
 - Spending comes first on Home; shorter figures; one period selector for Home.
