@@ -1,5 +1,9 @@
 # Changelog
 
+## 28 December 2026, offline message
+
+- Without a connection the app says you are offline instead of "Failed to fetch".
+
 ## 28 December 2026, night
 
 - Guided weekly and monthly review, from "Do next" on Home. Every step can be

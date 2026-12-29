@@ -2,7 +2,9 @@
 
 - Refusal of an unlisted account, roles, a second device, the Drive Inbox check
   and backup/restore are not confirmed on the live app.
-- Offline support failed to register in one embedded browser; not confirmed in others.
+- Offline support does not register in the Claude desktop app's built-in browser; on the
+  live site it registers and caches in Edge (checked 28 December 2026). Offline, the app
+  opens but shows no records, by design, and says that records need a connection.
 - Before 2027, the tax screens report 2027 and show the sample household's tax
   balance as unknown.
 - Retirement projection takes about 3 seconds and re-runs after changes.

@@ -17,17 +17,22 @@ const MESSAGES: Record<string, string> = {
   not_initialised: 'The Google setup step has not been run yet.',
   not_configured: 'The backend is missing its client id.',
   server_error: 'Google could not complete that. Nothing was lost; try again.',
+  offline: 'You’re offline. Your records need a connection; reload once you’re back online.',
+  unreachable: 'Google could not be reached. Check your connection and reload; if you were saving, check that the change is there.',
 }
 
 export class ApiError extends Error {
   constructor(public code: string) { super(MESSAGES[code] ?? code) }
 }
 
+/** Why a request never arrived. A browser that says it is online may still be cut off. */
+export const lostConnection = () => new ApiError(globalThis.navigator?.onLine === false ? 'offline' : 'unreachable')
+
 export function makeApi(url: string, fetcher: typeof fetch = fetch) {
   let session: Session | null = null
   async function post(body: object): Promise<any> {
     // text/plain keeps this a "simple" request, which Apps Script can answer across origins.
-    const res = await fetcher(url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' })
+    const res = await fetcher(url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' }).catch(() => { throw lostConnection() })
     if (!res.ok) throw new ApiError('server_error')
     const data = await res.json()
     if (data.error) throw new ApiError(data.error)

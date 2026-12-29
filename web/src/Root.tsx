@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { loadEngine, engine } from './engine.ts'
-import { CONFIG, makeApi, type Api } from './data/google.ts'
+import { CONFIG, lostConnection, makeApi, type Api } from './data/google.ts'
 import { createStore, googleBackend, memoryBackend, type Store } from './data/store.ts'
 import { demoOps } from './data/demo.ts'
 import { toWorld } from './data/model.ts'
@@ -40,7 +40,7 @@ function SignIn({ api, onSignedIn, onDemo }: { api: Api | null; onSignedIn: () =
       } })
       window.google.accounts.id.renderButton(button.current, { theme: 'outline', size: 'large', shape: 'pill' })
     }
-    const script = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: () => void start().catch((e) => setMessage(e.message)), onerror: () => setMessage('Google sign-in could not load.') })
+    const script = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true, onload: () => void start().catch((e) => setMessage(e.message)), onerror: () => setMessage(navigator.onLine ? 'Google sign-in could not load.' : lostConnection().message) })
     document.head.append(script)
     return () => { gone = true; script.remove() }
   }, [api])
