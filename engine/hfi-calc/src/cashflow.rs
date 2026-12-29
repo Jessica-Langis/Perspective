@@ -17,6 +17,8 @@ const MAX_CENTS: i64 = crate::model::MAX_CENTS;
 const OVERDUE_DAYS: i64 = 45;
 /// A ledger entry this close to a due date, for the same amount, pays it.
 const MATCH_DAYS: u32 = 5;
+/// Pay can arrive this many days before its date: weekends and early deposit.
+const PAY_EARLY_DAYS: i64 = 4;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -286,6 +288,8 @@ pub struct Posted {
     pub amount: i64,
     /// Expense accounts in the same entry.
     pub categories: Vec<String>,
+    /// The entry records income, so it is not a transfer between accounts.
+    pub income: bool,
 }
 
 /// One ledger entry's everyday spending in one category.
@@ -985,7 +989,7 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
         }
     }
     for job in &input.household.jobs {
-        let dates = pay_dates(job, Date(today.0 + 1), end);
+        let dates = pay_dates(job, today, end);
         if dates.is_empty() {
             continue;
         }
@@ -998,6 +1002,27 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
         }
         for date in dates {
             if let Some(net) = input.household.take_home_on(job, date) {
+                // Pay already in the bank is in the balance, not still to come.
+                // An estimate can be further off than a paystub's figure.
+                let slack = net / if job.take_home_estimated { 4 } else { 10 };
+                let arrived = input
+                    .posted
+                    .iter()
+                    .filter_map(|p| {
+                        let on = Date::parse(&p.date)?;
+                        let off = (p.amount - net).abs();
+                        (p.income
+                            && off <= slack
+                            && on <= today
+                            && (date.0 - PAY_EARLY_DAYS..=date.0).contains(&on.0)
+                            && !used.contains(p.txn_id.as_str()))
+                        .then_some((off, date.0 - on.0, p.txn_id.as_str()))
+                    })
+                    .min();
+                if let Some((_, _, txn)) = arrived {
+                    used.insert(txn);
+                    continue;
+                }
                 // Supplemental income is never counted on.
                 single(
                     date,
@@ -1226,7 +1251,11 @@ pub fn forecast(input: &Inputs<'_>) -> Forecast {
         .filter(|e| e.kind == "pay" && e.confirmed)
         .map(|e| e.date.as_str())
         .collect();
-    let next_pay = pay_days.iter().next().and_then(|d| Date::parse(d));
+    // Today's pay has not arrived, so the money must last until the one after.
+    let next_pay = pay_days
+        .iter()
+        .filter_map(|d| Date::parse(d))
+        .find(|d| *d > today);
     let until = next_pay.unwrap_or_else(|| {
         out.notes
             .push("No upcoming pay date is known; safe-to-spend looks 30 days ahead.".into());

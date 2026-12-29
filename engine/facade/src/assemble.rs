@@ -182,6 +182,7 @@ impl<'a> Ctx<'a> {
                         account_id: p.account_id.clone(),
                         amount: p.amount,
                         categories: categories.clone(),
+                        income: t.postings.iter().any(|p| self.is_income(&p.account_id)),
                     })
             })
             .collect();

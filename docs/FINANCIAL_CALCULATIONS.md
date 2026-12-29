@@ -56,6 +56,21 @@ spending and the loan never fell.
 
 Tests: `web/tests/debtpay.test.ts`.
 
+## Pay already received
+
+Changed 29 December 2026. Before this, pay deposited early was forecast again, and on
+payday today's pay was in neither the balance nor the forecast.
+
+- A job's pay is not expected again when an income entry in checking or cash, dated up
+  to 4 days before the pay date, is within 10% of take-home (25% where take-home is
+  estimated). Each deposit counts once; transfers never count.
+- Today's pay is expected until such an entry exists. Safe to spend still runs to the
+  following pay day.
+- Not covered: pay split between accounts or more than that tolerance from take-home;
+  a balance updated by hand on payday without a deposit entry counts it twice that day.
+
+Tests: `cashflow_tests.rs`, from `pay_that_arrived_early_is_not_expected_again`.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared

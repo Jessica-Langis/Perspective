@@ -158,6 +158,7 @@ fn a_paid_or_marked_bill_is_not_taken_again() {
         account_id: "bank".into(),
         amount: -100_000,
         categories: Vec::new(),
+        income: false,
     });
     let out = run(&c, "2027-02-03");
     assert!(!out
@@ -237,6 +238,7 @@ fn variable_bills_and_tolerances() {
         account_id: "bank".into(),
         amount,
         categories: Vec::new(),
+        income: false,
     };
     // 1,150 is within 20% of 1,000; 1,300 is not.
     c.posted = vec![entry(-115_000, "2027-02-02")];
@@ -414,4 +416,57 @@ fn a_debt_payment_without_a_schedule_is_not_also_everyday_spending() {
         everyday(&c, &quarter("uncategorized", "food"), &[]).0,
         30_000
     );
+}
+
+fn deposit(id: &str, date: &str, amount: i64, income: bool) -> Posted {
+    Posted {
+        txn_id: id.into(),
+        date: date.into(),
+        account_id: "bank".into(),
+        amount,
+        categories: Vec::new(),
+        income,
+    }
+}
+
+fn pay_on(f: &Forecast) -> Vec<&str> {
+    f.events
+        .iter()
+        .filter(|e| e.kind == "pay")
+        .map(|e| e.date.as_str())
+        .collect()
+}
+
+#[test]
+fn pay_that_arrived_early_is_not_expected_again() {
+    let mut c = case();
+    assert_eq!(pay_on(&run(&c, "2027-01-13"))[0], "2027-01-15");
+    c.posted = vec![deposit("p", "2027-01-12", 201_000, true)];
+    let out = run(&c, "2027-01-13");
+    assert_eq!(pay_on(&out)[0], "2027-01-29");
+    assert_eq!(out.safe.until, "2027-01-29");
+    // One deposit is one pay, not the next one as well.
+    assert_eq!(pay_on(&run(&c, "2027-01-28"))[0], "2027-01-29");
+}
+
+#[test]
+fn todays_pay_is_expected_until_it_arrives() {
+    let mut c = case();
+    let out = run(&c, "2027-01-15");
+    assert_eq!(pay_on(&out)[0], "2027-01-15");
+    // Not yet in the bank: today's money still has to last to the next pay.
+    assert_eq!(out.safe.until, "2027-01-29");
+    c.posted = vec![deposit("p", "2027-01-15", 200_000, true)];
+    assert_eq!(pay_on(&run(&c, "2027-01-15"))[0], "2027-01-29");
+}
+
+#[test]
+fn a_transfer_or_a_different_amount_is_not_pay() {
+    let mut c = case();
+    c.posted = vec![
+        deposit("t", "2027-01-13", 200_000, false),
+        deposit("r", "2027-01-13", 40_000, true),
+        deposit("o", "2027-01-05", 200_000, true),
+    ];
+    assert_eq!(pay_on(&run(&c, "2027-01-13"))[0], "2027-01-15");
 }

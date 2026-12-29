@@ -7,7 +7,8 @@ Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
 - Budget's paycheck-by-paycheck table leaves out bills that have no category target.
 - Loan payments filed under a spending category before 29 December 2026 are not
   converted; loan interest on imports is an estimate, so compare with statements.
-- Pay deposited early is added again by the forecast.
+- Pay split between accounts, or far from the usual amount, is not recognised when it
+  arrives early and is forecast again.
 - "Extra-job pay this month" counts entered paystubs only.
 - Three different monthly figures can be shown for money to set aside.
 - With no records, some items read "Met" or $0 instead of Unknown.

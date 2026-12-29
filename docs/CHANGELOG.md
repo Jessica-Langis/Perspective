@@ -1,5 +1,10 @@
 # Changelog
 
+## 29 December 2026, pay received early
+
+- Pay already deposited is no longer forecast again, and today's pay shows as coming
+  until it arrives.
+
 ## 29 December 2026, loan and card payments
 
 - Imported payments to a loan or card now reduce what is owed. Loan payments are split
