@@ -71,6 +71,8 @@ pub struct Schedule {
     pub match_days: Option<u32>,
     /// How far a ledger amount may differ and still pay it.
     pub match_percent_bp: Option<i64>,
+    /// Income only: the owner says this is not the pay of any job.
+    pub separate: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -378,9 +380,19 @@ pub struct Allocation {
     pub items: Vec<Obligation>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Duplicate {
+    pub schedule_id: String,
+    pub name: String,
+    pub employer: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Forecast {
+    /// Scheduled income left out because a job already brings that pay.
+    pub duplicates: Vec<Duplicate>,
     /// Whether budget targets or recorded history say anything about everyday
     /// spending. When false, the zero used for it is not a figure.
     pub everyday_known: bool,
@@ -404,6 +416,43 @@ fn take_home(data: &Household, job: &Job, date: Date) -> Option<i64> {
         })
         .map(|p| p.take_home())
         .or(job.take_home_per_pay)
+}
+
+/// Scheduled income that is a job's pay entered a second time. The pay dates
+/// and amount must agree, or the name must carry the employer and the amount be
+/// close. Each job can account for one schedule.
+fn pay_twice(input: &Inputs<'_>, end: Date) -> Vec<Duplicate> {
+    let today = input.today;
+    let mut taken: BTreeSet<&str> = BTreeSet::new();
+    let mut out = Vec::new();
+    for s in input.schedules.iter().filter(|s| s.kind == ScheduleKind::Income && !s.separate) {
+        let due = occurrences(s, Date(today.0 + 1), end);
+        let found = input.household.jobs.iter().find(|job| {
+            let Some(net) = take_home(input.household, job, today) else {
+                return false;
+            };
+            let pays = pay_dates(job, Date(today.0 - 3), Date(end.0 + 3));
+            if taken.contains(job.id.as_str()) || pays.is_empty() || due.is_empty() {
+                return false;
+            }
+            let off = (s.amount - net).abs();
+            let expected = pay_dates(job, Date(today.0 + 1), end).len();
+            let same_days = due.len() + 1 >= expected
+                && due.iter().all(|d| pays.iter().any(|p| (p.0 - d.0).abs() <= 3));
+            let employer = job.employer.trim().to_lowercase();
+            let named = !employer.is_empty() && s.name.to_lowercase().contains(&employer);
+            (same_days && off <= net / 10) || (named && off <= net / 4)
+        });
+        if let Some(job) = found {
+            taken.insert(job.id.as_str());
+            out.push(Duplicate {
+                schedule_id: s.id.clone(),
+                name: s.name.clone(),
+                employer: job.employer.clone(),
+            });
+        }
+    }
+    out
 }
 
 /// Everything expected between the overdue limit and `end`, unpaid items only.
@@ -508,8 +557,10 @@ fn events(input: &Inputs<'_>, main: &str, end: Date, result: &mut Forecast) -> V
             });
         }
     }
+    result.duplicates = pay_twice(input, end);
     let mut dated: Vec<(Date, &Schedule)> = schedules
         .iter()
+        .filter(|s| !result.duplicates.iter().any(|d| d.schedule_id == s.id))
         .flat_map(|s| {
             occurrences(s, Date(today.0 - OVERDUE_DAYS), end)
                 .into_iter()

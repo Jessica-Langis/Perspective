@@ -372,8 +372,8 @@ pub struct Outcome {
     pub months: Option<i64>,
     pub debt_free: Option<String>,
     pub interest: i64,
-    /// Against paying only what is required.
-    pub interest_saved: i64,
+    /// Against paying only what is required; absent when that never clears the debt.
+    pub interest_saved: Option<i64>,
     pub savings_after_year: i64,
     pub payoffs: Vec<Payoff>,
     pub goals: Vec<GoalResult>,
@@ -677,7 +677,7 @@ pub fn simulate(run: &Run<'_>) -> Outcome {
         months,
         debt_free: months.map(when),
         interest: interest.iter().sum(),
-        interest_saved: 0,
+        interest_saved: None,
         savings_after_year: year_savings.unwrap_or(0),
         payoffs: (0..count)
             .map(|i| Payoff {

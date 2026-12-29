@@ -6,6 +6,7 @@ const root = new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')
 const dist = join(decodeURIComponent(root), 'dist')
 const TEXT = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg'])
 const RULES = [
+  ['the invented sample household (development only)', /Cedar Health|invented sample data/],
   ['an email address', /[a-z0-9._%+-]+@(gmail|outlook|hotmail|yahoo|icloud|proton|protonmail)\.[a-z]{2,}/i],
   ['a Google API key', /(?<![A-Za-z0-9+/_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9+/_-])/],
   ['an OAuth client secret', /GOCSPX-[0-9A-Za-z_-]{20,}/],

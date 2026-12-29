@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
 import { PayPreview } from '../ui/pay.tsx'
+import { Waterfall } from '../ui/monthly.tsx'
 import { annualGross, perPeriod } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, type Field } from '../ui/kit.tsx'
@@ -17,16 +19,18 @@ function Goals() {
   return (
     <>
       <div className="stats">
-        <Stat label="Spare each month" value={p.spendingKnown ? money(p.extra) : 'Unknown'} note={p.gap > 0 ? `${money(p.gap)} short each month` : 'after bills, minimums and tax'} tone={p.gap > 0 ? 'bad' : undefined} />
+        <Stat label="Free to direct" value={money(p.monthly?.free ?? null)} note={p.gap > 0 ? `${money(p.gap)} short each month` : 'a month, to debt and savings'} tone={p.gap > 0 ? 'bad' : undefined} />
         <Stat label="Total debt" value={money(p.totalDebt)} />
         <Stat label="Debt-free" value={p.chosen.debtFree ?? 'Not yet known'} note={STRATEGY[p.chosen.strategy]} />
-        <Stat label="Interest ahead" value={money(p.chosen.interest)} note={p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
+        <Stat label="Interest ahead" value={money(p.chosen.interest)} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
       </div>
-      <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} fresh={() => ({ kind: 'sinking', priority: 1, targetDate: '', accountId: '', plannedCostId: '' })}
+      <Waterfall monthly={p.monthly} />
+      <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} fresh={() => ({ kind: 'sinking', priority: 1, targetDate: '', accountId: '', plannedCostId: '', allocated: 0 })}
+        prepare={(v) => { if (!(v.target > 0)) throw new Error('Enter a target above zero.'); return v }}
         columns={[{ head: 'Goal', cell: (r) => r.name }, { head: 'Saved', num: true, cell: (r) => money(r.allocated) }, { head: 'Target', num: true, cell: (r) => money(r.target) },
           { head: 'Finishes', cell: (r) => { const g = p.chosen.goals.find((x: any) => x.name === r.name); return !g ? '—' : <span className={g.onCourse ? '' : 'bad'}>{g.date ?? 'not on this plan'}{!g.onCourse && g.requiredPerMonth ? ` · needs ${money(g.requiredPerMonth)}/mo` : ''}</span> } }]}
-        fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['emergency', 'Emergency fund'], ['sinking', 'Saving for a cost'], ['project', 'Project'], ['protected', 'Protected']] }, { k: 'target', label: 'Target', type: 'money' }, { k: 'targetDate', label: 'By (optional)', type: 'date', optional: true }, { k: 'allocated', label: 'Saved so far', type: 'money' },
-          { k: 'accountId', label: 'Held in', type: 'select', options: [['', 'Checking and cash'], ...list(db, 'accounts').filter((x) => x.kind === 'asset').map((x): [string, string] => [x.id, x.name])] }, { k: 'priority', label: 'Priority (1 first)', type: 'int' }]} />
+        fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['emergency', 'Emergency fund'], ['sinking', 'Saving for a cost'], ['project', 'Project'], ['protected', 'Protected']] }, { k: 'target', label: 'Target', type: 'money' }, { k: 'targetDate', label: 'By (optional)', type: 'date', optional: true }, { k: 'allocated', label: 'Saved so far', type: 'money', zero: true },
+          { k: 'accountId', label: 'Held in', type: 'select', options: [['', 'Checking and cash'], ...list(db, 'accounts').filter((x) => x.kind === 'asset').map((x): [string, string] => [x.id, x.name])] }, { k: 'priority', label: 'Priority (1 first)', type: 'int', zero: true }]} />
       {p.backing.filter((b: any) => b.deficit > 0).map((b: any) => <p key={b.account} className="error">{b.account} holds {money(b.balance)} but {money(b.claimed)} is promised from it.</p>)}
     </>
   )
@@ -36,17 +40,18 @@ function Debts() {
   const { db, a, store, canEdit } = useApp()
   const p = a.plan
   const [open, setOpen] = useState<any>(null)
-  const terms: Field[] = [{ k: 'aprBp', label: 'Interest rate %', type: 'percent' }, { k: 'minimum', label: 'Required monthly payment', type: 'money' }, { k: 'escrow', label: 'Of which escrow', type: 'money' }, { k: 'dueDay', label: 'Due day of month', type: 'int' },
-    { k: 'promoAprBp', label: 'Promotional rate %', type: 'percent' }, { k: 'promoEnds', label: 'Promotion ends', type: 'date', optional: true }, { k: 'deferredInterest', label: 'Deferred interest if not cleared', type: 'check' },
-    { k: 'priority', label: 'Custom priority (0 = follow strategy)', type: 'int' }, { k: 'excluded', label: 'Pay as required, never faster', type: 'check' }, { k: 'payInFull', label: 'Card cleared every statement', type: 'check' }]
+  const openedRev = useRef<number | undefined>(undefined)
+  const terms: Field[] = [{ k: 'aprBp', label: 'Interest rate %', type: 'percent' }, { k: 'minimum', label: 'Required monthly payment', type: 'money' }, { k: 'escrow', label: 'Of which escrow', type: 'money', zero: true }, { k: 'dueDay', label: 'Due day of month', type: 'int' },
+    { k: 'promoAprBp', label: 'Promotional rate %', type: 'percent', zero: true }, { k: 'promoEnds', label: 'Promotion ends', type: 'date', optional: true }, { k: 'deferredInterest', label: 'Deferred interest if not cleared', type: 'check' },
+    { k: 'priority', label: 'Custom priority (0 = follow strategy)', type: 'int', zero: true }, { k: 'excluded', label: 'Pay as required, never faster', type: 'check' }, { k: 'payInFull', label: 'Card cleared every statement', type: 'check' }]
   return (
     <>
       <Card title="Debts">
-        <Table rows={p.debts} keyOf={(d: any) => d.accountId} onRow={canEdit ? setOpen : undefined} empty="No debts with a balance."
+        <Table rows={p.debts} keyOf={(d: any) => d.accountId} onRow={canEdit ? (d: any) => { openedRev.current = db.debtTerms.get(d.accountId)?._rev; setOpen(d) } : undefined} empty="No debts with a balance."
           columns={[{ head: 'Debt', cell: (d: any) => d.name }, { head: 'Owed', num: true, cell: (d: any) => money(d.owed), sort: (d: any) => d.owed }, { head: 'Rate', num: true, cell: (d: any) => (d.terms ? pct(d.terms.aprBp) : <span className="warn">Enter terms</span>) },
             { head: 'Payment', num: true, cell: (d: any) => (d.terms ? money(d.terms.minimum) : '—') }, { head: 'Paid off', cell: (d: any) => { const x = p.chosen.payoffs.find((y: any) => y.name === d.name); return x?.excluded ? 'As required' : x?.date ?? '—' } }]} />
         {open && <Sheet title={`Terms · ${open.name}`} onClose={() => setOpen(null)}>
-          <Form fields={terms} value={{ dueDay: 1, ...open.terms }} onSave={async (v) => { await store.apply([{ c: 'debtTerms', id: open.accountId, v: { ...v, id: open.accountId, accountId: open.accountId } }], 'Save debt terms'); setOpen(null) }} />
+          <Form fields={terms} value={{ dueDay: 1, ...open.terms }} onSave={async (v) => { assertUnchanged(store.db, 'debtTerms', open.accountId, openedRev.current); await store.apply([{ c: 'debtTerms', id: open.accountId, v: { ...v, id: open.accountId, accountId: open.accountId } }], 'Save debt terms'); setOpen(null) }} />
         </Sheet>}
       </Card>
       <div className="grid">
@@ -98,19 +103,22 @@ function PayTax() {
   const people: [string, string][] = list(db, 'people').map((p) => [p.id, p.name])
   const jobs: [string, string][] = list(db, 'jobs').map((j) => [j.id, j.employer])
   const t = a.tax, lim = a.limits
-  const amounts = ([['gross', 'Gross pay'], ['net', 'Net pay'], ['federalTax', 'Federal withholding'], ['socialSecurityTax', 'Social Security'], ['medicareTax', 'Medicare (incl. additional)'], ['stateTax', 'State tax'], ['waPaidLeave', 'WA Paid Leave'], ['waCares', 'WA Cares'], ['traditional', 'Traditional 401(k)/403(b)'], ['roth', 'Roth 401(k)'], ['employerMatch', 'Employer match'], ['employerOther', 'Other employer contribution'], ['hsa', 'HSA'], ['employerHsa', 'Employer HSA'], ['healthFsa', 'Health FSA'], ['dependentCare', 'Dependent care FSA'], ['otherPretax', 'Other pre-tax (health, dental)'], ['otherPosttax', 'Other after-tax']] as const).map(([k, label]): Field => ({ k, label, type: 'money', optional: k === 'net' }))
+  const provisional = provisionalTax(t)
+  const amounts = ([['gross', 'Gross pay'], ['net', 'Net pay'], ['federalTax', 'Federal withholding'], ['socialSecurityTax', 'Social Security'], ['medicareTax', 'Medicare (incl. additional)'], ['stateTax', 'State tax'], ['waPaidLeave', 'WA Paid Leave'], ['waCares', 'WA Cares'], ['traditional', 'Traditional 401(k)/403(b)'], ['roth', 'Roth 401(k)'], ['employerMatch', 'Employer match'], ['employerOther', 'Other employer contribution'], ['hsa', 'HSA'], ['employerHsa', 'Employer HSA'], ['healthFsa', 'Health FSA'], ['dependentCare', 'Dependent care FSA'], ['otherPretax', 'Other pre-tax (health, dental)'], ['otherPosttax', 'Other after-tax']] as const).map(([k, label]): Field => ({ k, label, type: 'money', optional: k === 'net', zero: k !== 'gross' && k !== 'federalTax' && k !== 'net' }))
   return (
     <>
       <div className="stats">
         <Stat label={`Federal tax estimate ${lim.year}`} value={money(t.totalTax)} note={t.supported ? `Rules ${t.ruleVersion}, checked ${t.verifiedOn}` : 'Year not supported'} />
-        <Stat label={t.balance !== null && t.balance < 0 ? 'Projected refund' : 'Projected still to pay'} value={t.balance === null ? 'Unknown' : money(Math.abs(t.balance))} />
+        {provisional
+          ? <Stat label={provisional.estimate < 0 ? 'Refund, provisional' : 'Still to pay, provisional'} value={money(Math.abs(provisional.estimate))} note={provisional.note} tone="warn" />
+          : <Stat label={t.balance !== null && t.balance < 0 ? 'Projected refund' : 'Projected still to pay'} value={t.balance === null ? 'Unknown' : money(Math.abs(t.balance))} />}
         <Stat label="Extra per paycheck for safe harbor" value={t.extraForSafeHarbor === null ? '—' : money(t.extraForSafeHarbor)} />
         <Stat label="Tax reserve" value={money(a.plan.taxReserve)} note={a.taxReserve.totalGap > 0 ? `${money(a.taxReserve.totalGap)} short; save ${money(a.taxReserve.requiredPerPaycheck)} a paycheck` : 'covers what is entered'} tone={a.taxReserve.totalGap > 0 ? 'warn' : undefined} />
       </div>
       {!!t.withheldBecause.length && <Card title="Why some figures are withheld"><ul>{t.withheldBecause.map((r: string) => <li key={r}>{r}</li>)}</ul></Card>}
       <Records title="People" collection="people" rows={list(db, 'people')} fresh={() => ({ hsaCoverage: 'none', hsaMonths: null, traditionalIra: 0, rothIra: 0 })}
         columns={[{ head: 'Name', cell: (r) => r.name }, { head: 'Born', cell: (r) => r.birthYear }]}
-        fields={[{ k: 'name', label: 'First name or alias' }, { k: 'birthYear', label: 'Birth year', type: 'int' }, { k: 'hsaCoverage', label: 'HSA coverage', type: 'select', options: [['none', 'None'], ['selfOnly', 'Self only'], ['family', 'Family']] }, { k: 'hsaMonths', label: 'Months eligible this year', type: 'int', optional: true }, { k: 'traditionalIra', label: 'Traditional IRA this year', type: 'money' }, { k: 'rothIra', label: 'Roth IRA this year', type: 'money' }]} />
+        fields={[{ k: 'name', label: 'First name or alias' }, { k: 'birthYear', label: 'Birth year', type: 'int' }, { k: 'hsaCoverage', label: 'HSA coverage', type: 'select', options: [['none', 'None'], ['selfOnly', 'Self only'], ['family', 'Family']] }, { k: 'hsaMonths', label: 'Months eligible this year', type: 'int', optional: true }, { k: 'traditionalIra', label: 'Traditional IRA this year', type: 'money', zero: true }, { k: 'rothIra', label: 'Roth IRA this year', type: 'money', zero: true }]} />
       <Records title="Jobs" collection="jobs" rows={list(db, 'jobs')} fresh={() => ({ frequency: 'biweekly', plan: 'none', matchTiers: [], changes: [], vesting: [], trueUp: 'unknown', relation: 'unknown', fundsTaxReserve: true, supplemental: false })}
         preview={(text) => <PayPreview text={text} />} previewBefore="plan"
         prepare={(v) => {
@@ -122,8 +130,8 @@ function PayTax() {
         fields={(r) => { Object.assign(r, { m1rate: r.matchTiers?.[0]?.rateBp, m1up: r.matchTiers?.[0]?.upToBp, m2rate: r.matchTiers?.[1]?.rateBp, m2up: r.matchTiers?.[1]?.upToBp, payBasis: r.payBasis ?? (r.grossPerPay ? 'paycheck' : 'salary'), hoursPerWeek: r.hoursPerWeek ?? 40, paidWeeks: r.paidWeeks ?? 52 }); return [
           { k: 'employer', label: 'Employer (alias is fine)' }, { k: 'personId', label: 'Who', type: 'select', options: people }, { k: 'supplemental', label: 'Supplemental job (not part of baseline)', type: 'check' }, { k: 'frequency', label: 'Paid', type: 'select', options: frequencies }, { k: 'firstPayDate', label: 'A first pay date this year', type: 'date' }, { k: 'secondDay', label: 'Second pay day (twice monthly)', type: 'int', optional: true, show: (v) => v.frequency === 'semimonthly' }, { k: 'endDate', label: 'Employment ends', type: 'date', optional: true }, { k: 'payBasis', label: 'I know my pay as', type: 'select', options: [['salary', 'Annual salary'], ['hourly', 'Hourly rate'], ['paycheck', 'Amount per paycheck']] }, { k: 'annualSalary', label: 'Annual salary', type: 'money', optional: true, show: (v) => v.payBasis === 'salary' }, { k: 'hourlyRate', label: 'Hourly rate', type: 'money', optional: true, show: (v) => v.payBasis === 'hourly' }, { k: 'hoursPerWeek', label: 'Hours a week', type: 'number', optional: true, show: (v) => v.payBasis === 'hourly' }, { k: 'paidWeeks', label: 'Paid weeks a year', type: 'number', optional: true, show: (v) => v.payBasis === 'hourly' }, { k: 'grossPerPay', label: 'Gross per paycheck', type: 'money', optional: true, show: (v) => v.payBasis === 'paycheck' },
           { k: 'takeHomePerPay', label: 'Take-home per paycheck, if you know it', type: 'money', optional: true, hint: 'Leave blank and it is estimated from your pay.' },
-          { k: 'plan', label: 'Retirement plan', type: 'select', options: [['none', 'None'], ['k401', '401(k)'], ['b403', '403(b)'], ['other', 'Other']] }, { k: 'traditionalBp', label: 'Traditional contribution %', type: 'percent' }, { k: 'rothBp', label: 'Roth contribution %', type: 'percent' }, { k: 'm1rate', label: 'Match: employer adds %', type: 'percent' }, { k: 'm1up', label: '…on the first % of pay', type: 'percent' }, { k: 'm2rate', label: 'Second tier %', type: 'percent' }, { k: 'm2up', label: '…up to % of pay', type: 'percent' },
-          { k: 'relation', label: 'Related to another employer?', type: 'select', options: [['unknown', 'Unknown'], ['unrelated', 'No'], ['related', 'Yes']] }, { k: 'trueUp', label: 'Year-end match true-up?', type: 'select', options: [['unknown', 'Unknown'], ['yes', 'Yes'], ['no', 'No']] }, { k: 'stopsAtLimit', label: 'Payroll stops at the annual limit', type: 'check' }, { k: 'fundsTaxReserve', label: 'Its pay funds the tax reserve', type: 'check' }, { k: 'hsaPerPay', label: 'HSA per pay', type: 'money' }, { k: 'healthFsaPerPay', label: 'Health FSA per pay', type: 'money' }, { k: 'dependentCarePerPay', label: 'Dependent care per pay', type: 'money' }] }} />
+          { k: 'plan', label: 'Retirement plan', type: 'select', options: [['none', 'None'], ['k401', '401(k)'], ['b403', '403(b)'], ['other', 'Other']] }, { k: 'traditionalBp', label: 'Traditional contribution %', type: 'percent', zero: true }, { k: 'rothBp', label: 'Roth contribution %', type: 'percent', zero: true }, { k: 'm1rate', label: 'Match: employer adds %', type: 'percent', zero: true }, { k: 'm1up', label: '…on the first % of pay', type: 'percent', zero: true }, { k: 'm2rate', label: 'Second tier %', type: 'percent', zero: true }, { k: 'm2up', label: '…up to % of pay', type: 'percent', zero: true },
+          { k: 'relation', label: 'Related to another employer?', type: 'select', options: [['unknown', 'Unknown'], ['unrelated', 'No'], ['related', 'Yes']] }, { k: 'trueUp', label: 'Year-end match true-up?', type: 'select', options: [['unknown', 'Unknown'], ['yes', 'Yes'], ['no', 'No']] }, { k: 'stopsAtLimit', label: 'Payroll stops at the annual limit', type: 'check' }, { k: 'fundsTaxReserve', label: 'Its pay funds the tax reserve', type: 'check' }, { k: 'hsaPerPay', label: 'HSA per pay', type: 'money', zero: true }, { k: 'healthFsaPerPay', label: 'Health FSA per pay', type: 'money', zero: true }, { k: 'dependentCarePerPay', label: 'Dependent care per pay', type: 'money', zero: true }] }} />
       <Card title="Expected paychecks, from your jobs">
         <Table rows={a.expectedPay} keyOf={(e: any) => e.jobId + e.date} page={8} empty="Add a job with its pay and first pay date."
           columns={[{ head: 'Date', cell: (e: any) => e.date }, { head: 'Job', cell: (e: any) => e.employer }, { head: 'Gross', num: true, cell: (e: any) => money(e.gross, true) }, { head: 'Take-home', num: true, cell: (e: any) => <>{money(e.takeHome, true)}{e.source === 'estimate' && <span className="muted"> (estimate)</span>}</> }]} />
@@ -145,11 +153,11 @@ function PayTax() {
       </Card>
       <div className="grid">
         <Setting title="Filing and reserve" id="preferences" defaults={{ filing: 'unset', warnPercent: 90, taxReserve: 0, plannedPerPaycheck: 0 }}
-          fields={[{ k: 'filing', label: 'Filing status', type: 'select', options: [['unset', 'Not set'], ['joint', 'Married, joint'], ['single', 'Single'], ['separate', 'Married, separate'], ['head', 'Head of household']] }, { k: 'taxReserve', label: 'Money in the tax reserve now', type: 'money' }, { k: 'plannedPerPaycheck', label: 'Planned saving per paycheck', type: 'money' }, { k: 'warnPercent', label: 'Warn at % of a limit', type: 'int' }]} />
+          fields={[{ k: 'filing', label: 'Filing status', type: 'select', options: [['unset', 'Not set'], ['joint', 'Married, joint'], ['single', 'Single'], ['separate', 'Married, separate'], ['head', 'Head of household']] }, { k: 'taxReserve', label: 'Money in the tax reserve now', type: 'money', zero: true }, { k: 'plannedPerPaycheck', label: 'Planned saving per paycheck', type: 'money', zero: true }, { k: 'warnPercent', label: 'Warn at % of a limit', type: 'int' }]} />
         <Setting title="Tax profile" id="taxProfile" defaults={{ state: 'WA' }}
-          fields={[{ k: 'children', label: 'Children under 17', type: 'int' }, { k: 'otherDependents', label: 'Other dependents', type: 'int' }, { k: 'itemized', label: 'Itemized deductions', type: 'money' }, { k: 'interestDividends', label: 'Interest and ordinary dividends', type: 'money' }, { k: 'qualifiedGains', label: 'Qualified dividends and long-term gains', type: 'money' }, { k: 'otherIncome', label: 'Other income', type: 'money' }, { k: 'priorYearTax', label: 'Last year total tax', type: 'money', optional: true }, { k: 'priorYearAgi', label: 'Last year AGI', type: 'money', optional: true }, { k: 'estimatedPaid', label: 'Estimated payments made', type: 'money' }, { k: 'state', label: 'State (two letters)' }, { k: 'waCapitalGains', label: 'WA-taxable long-term gains', type: 'money' }]} />
+          fields={[{ k: 'children', label: 'Children under 17', type: 'int', zero: true }, { k: 'otherDependents', label: 'Other dependents', type: 'int', zero: true }, { k: 'itemized', label: 'Itemized deductions', type: 'money', zero: true }, { k: 'interestDividends', label: 'Interest and ordinary dividends', type: 'money', zero: true }, { k: 'qualifiedGains', label: 'Qualified dividends and long-term gains', type: 'money', zero: true }, { k: 'otherIncome', label: 'Other income', type: 'money', zero: true }, { k: 'priorYearTax', label: 'Last year total tax', type: 'money', optional: true }, { k: 'priorYearAgi', label: 'Last year AGI', type: 'money', optional: true }, { k: 'estimatedPaid', label: 'Estimated payments made', type: 'money', zero: true }, { k: 'state', label: 'State (two letters)' }, { k: 'waCapitalGains', label: 'WA-taxable long-term gains', type: 'money', zero: true }]} />
         <Records title="Tax amounts due" collection="taxItems" rows={list(db, 'taxItems')} fresh={() => ({ paid: 0 })} columns={[{ head: 'What', cell: (r) => r.label }, { head: 'Due', cell: (r) => r.dueDate }, { head: 'Owed', num: true, cell: (r) => money(r.amount - r.paid) }]}
-          fields={[{ k: 'label', label: 'What' }, { k: 'dueDate', label: 'Due', type: 'date' }, { k: 'amount', label: 'Amount', type: 'money' }, { k: 'paid', label: 'Paid', type: 'money' }]} />
+          fields={[{ k: 'label', label: 'What' }, { k: 'dueDate', label: 'Due', type: 'date' }, { k: 'amount', label: 'Amount', type: 'money' }, { k: 'paid', label: 'Paid', type: 'money', zero: true }]} />
       </div>
     </>
   )
@@ -159,21 +167,22 @@ function Scenarios() {
   const { db, a, today, store, canEdit, run } = useApp()
   const [months, setMonths] = useState(24)
   const [editing, setEditing] = useState<{ scenario: any; index: number } | null>(null)
+  const unchanged = () => assertUnchanged(store.db, 'scenarios', editing!.scenario.id, editing!.scenario._rev)
   const jobs: [string, string][] = list(db, 'jobs').map((j) => [j.id, j.employer])
   const kinds: [string, string][] = [['endJob', 'A job ends'], ['payChange', 'Pay or hours change'], ['recurring', 'Monthly cost or saving'], ['oneTime', 'One-off cost'], ['financed', 'Purchase with a loan'], ['retirement', 'Retirement contribution change'], ['tax', 'Yearly tax change'], ['spendingTarget', 'Spending target'], ['allocation', 'Savings share or strategy'], ['invest', 'Monthly investing'], ['returns', 'Investment returns']]
   const is = (...k: string[]) => (v: any) => k.includes(v.kind)
   const fields: Field[] = [
     { k: 'kind', label: 'Change', type: 'select', options: kinds }, { k: 'label', label: 'Name', optional: true }, { k: 'date', label: 'From', type: 'date', show: (v) => v.kind !== 'allocation' }, { k: 'end', label: 'Until (optional)', type: 'date', optional: true, show: is('recurring') },
     { k: 'jobId', label: 'Job', type: 'select', options: jobs, show: is('endJob', 'payChange', 'retirement') }, { k: 'amount', label: 'Amount (price, monthly cost, or new gross per pay)', type: 'money', show: (v) => !['endJob', 'retirement', 'allocation', 'returns'].includes(v.kind) },
-    { k: 'categoryId', label: 'Category', type: 'select', options: a.scenarios.categories.map((c: any) => [c.id, c.name]), show: is('spendingTarget') }, { k: 'downPayment', label: 'Down payment', type: 'money', show: is('financed') }, { k: 'rateBp', label: 'Rate % (loan, yearly rise or return)', type: 'percent', show: is('financed', 'recurring', 'returns') }, { k: 'loanMonths', label: 'Loan months', type: 'int', show: is('financed') },
-    { k: 'traditionalBp', label: 'Traditional %', type: 'percent', show: is('retirement') }, { k: 'rothBp', label: 'Roth %', type: 'percent', show: is('retirement') }, { k: 'savingsShareBp', label: 'Savings share %', type: 'percent', optional: true, show: is('allocation') },
+    { k: 'categoryId', label: 'Category', type: 'select', options: a.scenarios.categories.map((c: any) => [c.id, c.name]), show: is('spendingTarget') }, { k: 'downPayment', label: 'Down payment', type: 'money', zero: true, show: is('financed') }, { k: 'rateBp', label: 'Rate % (loan, yearly rise or return)', type: 'percent', zero: true, show: is('financed', 'recurring', 'returns') }, { k: 'loanMonths', label: 'Loan months', type: 'int', show: is('financed') },
+    { k: 'traditionalBp', label: 'Traditional %', type: 'percent', zero: true, show: is('retirement') }, { k: 'rothBp', label: 'Roth %', type: 'percent', zero: true, show: is('retirement') }, { k: 'savingsShareBp', label: 'Savings share %', type: 'percent', optional: true, show: is('allocation') },
     { k: 'strategy', label: 'Strategy', type: 'select', options: [['', 'Keep'], ...Object.entries(STRATEGY)], show: is('allocation') }, { k: 'asset', label: 'Asset class', type: 'select', options: [['', 'None'], ['property', 'Property'], ['vehicle', 'Vehicle'], ['other', 'Other'], ['brokerage', 'Brokerage'], ['retirement', 'Retirement']], show: is('returns', 'financed') },
     { k: 'replaces', label: 'Replaces an existing cost', type: 'select', options: [['', 'Nothing'], ...a.scenarios.replaceable.map((r: any): [string, string] => [r.id, r.name])], show: is('recurring', 'oneTime') },
   ]
   const results = a.scenarios.results
   const at = (r: any) => r.horizons.find((h: any) => h.months === months) ?? r.horizons.at(-1)
   const save = (s: any) => store.apply([{ c: 'scenarios', id: s.id, v: s }], 'Save scenario')
-  const metrics: [string, (r: any) => any][] = [['Spare each month', (r) => money(at(r).sparePerMonth)], ['Savings', (r) => money(at(r).savings)], ['Debt', (r) => money(at(r).debt)], ['Interest paid', (r) => money(at(r).interest)], ['Unfunded shortfall', (r) => <span className={at(r).shortfall ? 'bad' : ''}>{money(at(r).shortfall)}</span>], ['Retirement savings', (r) => money(at(r).retirement)], ['Net worth', (r) => money(at(r).netWorth)], ['Against current path', (r) => money(at(r).againstCurrent)], ['Debt-free', (r) => r.debtFree ?? '—'], ['First shortfall', (r) => r.firstShortfall ?? 'None'], ['Works without extra jobs', (r) => (at(r).independent ? '✓ Yes' : '✗ No')]]
+  const metrics: [string, (r: any) => any][] = [['Free to direct each month', (r) => money(at(r).sparePerMonth)], ['Savings', (r) => money(at(r).savings)], ['Debt', (r) => money(at(r).debt)], ['Interest paid', (r) => money(at(r).interest)], ['Unfunded shortfall', (r) => <span className={at(r).shortfall ? 'bad' : ''}>{money(at(r).shortfall)}</span>], ['Retirement savings', (r) => money(at(r).retirement)], ['Net worth', (r) => money(at(r).netWorth)], ['Against current path', (r) => money(at(r).againstCurrent)], ['Debt-free', (r) => r.debtFree ?? '—'], ['First shortfall', (r) => r.firstShortfall ?? 'None'], ['Works without extra jobs', (r) => (at(r).independent ? '✓ Yes' : '✗ No')]]
   return (
     <>
       <Card title="Compare paths" aside={<label>After<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[3, 6, 12, 24, 36, 60].map((m) => <option key={m} value={m}>{m} months</option>)}</select></label>}>
@@ -191,8 +200,8 @@ function Scenarios() {
       </Card>
       {editing && <Sheet title={editing.scenario.name} onClose={() => setEditing(null)}>
         <Form fields={fields} value={editing.scenario.changes[editing.index] ?? { date: today, loanMonths: 60 }}
-          onSave={async (c) => { const changes = [...editing.scenario.changes]; changes[editing.index] = { ...c, savingsShareBp: c.savingsShareBp ?? null }; await save({ ...editing.scenario, changes }); setEditing(null) }}
-          onDelete={editing.index < editing.scenario.changes.length ? async () => { await save({ ...editing.scenario, changes: editing.scenario.changes.filter((_: any, i: number) => i !== editing.index) }); setEditing(null) } : undefined} />
+          onSave={async (c) => { unchanged(); const changes = [...editing.scenario.changes]; changes[editing.index] = { ...c, savingsShareBp: c.savingsShareBp ?? null }; await save({ ...editing.scenario, changes }); setEditing(null) }}
+          onDelete={editing.index < editing.scenario.changes.length ? async () => { unchanged(); await save({ ...editing.scenario, changes: editing.scenario.changes.filter((_: any, i: number) => i !== editing.index) }); setEditing(null) } : undefined} />
       </Sheet>}
     </>
   )
@@ -236,7 +245,7 @@ function Independence() {
         <div className="filters">{jobs.map((j) => <label key={j.id} className="check"><input type="checkbox" checked={off.includes(j.id)} onChange={() => setOff(off.includes(j.id) ? off.filter((x) => x !== j.id) : [...off, j.id])} />End {j.employer}</label>)}<label>Higher expenses ($ a month)<input inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} /></label></div>
         {!jobs.length && <Empty>Mark a job as supplemental under Pay and taxes.</Empty>}
         <div className="scroll"><table className="compare"><thead><tr><th>In 12 months</th><th className="num">As now</th><th className="num">Stepping back</th></tr></thead><tbody>
-          {([['Spare each month', 'sparePerMonth'], ['Savings', 'savings'], ['Debt', 'debt'], ['Unfunded shortfall', 'shortfall'], ['Retirement contributions', 'contributed'], ['Net worth', 'netWorth']] as const).map(([name, k]) => <tr key={k}><th>{name}</th><td className="num">{money(h(now, 12)[k])}</td><td className="num">{money(h(without, 12)[k])}</td></tr>)}
+          {([['Free to direct each month', 'sparePerMonth'], ['Savings', 'savings'], ['Debt', 'debt'], ['Unfunded shortfall', 'shortfall'], ['Retirement contributions', 'contributed'], ['Net worth', 'netWorth']] as const).map(([name, k]) => <tr key={k}><th>{name}</th><td className="num">{money(h(now, 12)[k])}</td><td className="num">{money(h(without, 12)[k])}</td></tr>)}
           <tr><th>Debt-free</th><td className="num">{now.debtFree ?? '—'}</td><td className="num">{without.debtFree ?? '—'}</td></tr></tbody></table></div>
         <p className="muted">For reduced hours or lower pay, add a “Pay or hours change” scenario.</p>
       </Card>
@@ -257,7 +266,7 @@ function Projects() {
       <Records title="Projects" collection="projects" rows={rows} fresh={() => ({})} prepare={({ spent, txns, ...v }) => v}
         empty="Track a remodel or big purchase. Assign transactions to it in Money."
         columns={[{ head: 'Project', cell: (r) => r.name }, { head: 'Budget', num: true, cell: (r) => money(r.budget) }, { head: 'Spent', num: true, cell: (r) => money(r.spent) }, { head: 'Still planned', num: true, cell: (r) => money(r.planned) }, { head: 'Forecast total', num: true, cell: (r) => <span className={r.spent + r.planned > r.budget ? 'bad' : ''}>{money(r.spent + r.planned)}</span> }]}
-        fields={[{ k: 'name', label: 'Name' }, { k: 'budget', label: 'Budget', type: 'money' }, { k: 'planned', label: 'Planned spending not yet paid', type: 'money' }]} />
+        fields={[{ k: 'name', label: 'Name' }, { k: 'budget', label: 'Budget', type: 'money' }, { k: 'planned', label: 'Planned spending not yet paid', type: 'money', zero: true }]} />
       {rows.filter((r) => r.txns.length).map((r) => <Card key={r.id} title={`${r.name}: where it went`}><Bars items={Object.entries(r.txns.reduce((m: Record<string, number>, t: any) => { m[t.description] = (m[t.description] ?? 0) + Math.abs(t.postings[0].amount); return m }, {})).map(([key, value]) => ({ key, value: value as number }))} /></Card>)}
     </>
   )

@@ -6,6 +6,7 @@ import { list, uid, type Rec, type Txn } from '../data/model.ts'
 import { engine } from '../engine.ts'
 import { extractFile, redactedCopy, ACCEPT, type Extracted } from '../logic/extract.ts'
 import { DOC_TYPES, FOLDER_FOR, classify, extract, candidates, commitDocument, reverseDocument, coverage, missingFields, type DocType } from '../logic/documents.ts'
+import { assertUnchanged } from '../logic/entry.ts'
 import { redactText, findSensitive } from '../logic/redact.ts'
 import { detectMapping, previewImport, importOps, reverseOps, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
 import { merchantKey, conflicts, ranked, preview, type Rule } from '../logic/rules.ts'
@@ -34,8 +35,9 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
   const [accountId, setAccount] = useState<string>(saved?.accountId ?? '')
   const [closing, setClosing] = useState('')
   const [remember, setRemember] = useState(true)
+  const [asNew, setAsNew] = useState<Set<number>>(new Set())
   let rows: PreviewRow[] = [], error = ''
-  try { if (accountId) rows = previewImport(db, accountId, open.x.text, mapping) } catch (e: any) { error = e.message }
+  try { if (accountId) rows = previewImport(db, accountId, open.x.text, mapping, asNew) } catch (e: any) { error = e.message }
   const count = (s: string) => rows.filter((r) => r.status === s).length
   const width = Math.max(...sample.map((r) => r.length))
   const cols: [string, string][] = Array.from({ length: width }, (_, i) => [String(i), `${i + 1}: ${sample[mapping.skipLines - 1]?.[i] ?? sample[0]?.[i] ?? ''}`.slice(0, 30)])
@@ -45,7 +47,7 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
   const commit = () => run(async () => {
     // Someone else may have imported this since the preview was drawn.
     await store.refresh()
-    const fresh = previewImport(store.db, accountId, open.x.text, mapping)
+    const fresh = previewImport(store.db, accountId, open.x.text, mapping, asNew)
     const outcome = (list: PreviewRow[]) => list.map((r) => `${r.status}:${r.matchId ?? ''}`).join()
     if (outcome(fresh) !== outcome(rows)) throw new Error('Records changed since this preview. Check it, then press Import again.')
     const ops = importOps(store.db, accountId, open.doc.name, fresh, remember ? detected.header : '', mapping, today)
@@ -68,11 +70,11 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
       {saved && <p className="muted">Using the columns you saved for this format.</p>}
       {error && <p className="error">{error}</p>}
       {!!rows.length && <>
-        <p><b>{count('new')}</b> new · <b>{count('transfer')}</b> matched transfers · <b>{count('duplicate')}</b> already recorded · <b className={count('error') ? 'bad' : ''}>{count('error')}</b> rejected</p>
-        <Table rows={rows} keyOf={(r) => String(r.line)} page={15} columns={[{ head: 'Line', cell: (r) => r.line }, { head: 'Date', cell: (r) => r.txn?.date }, { head: 'Description', cell: (r) => r.txn?.description ?? <span className="bad">{r.error}</span> }, { head: 'Category', cell: (r) => (r.status === 'new' ? <span title={r.why}>{db.accounts.get(r.txn!.postings[1].accountId)?.name}</span> : r.status === 'transfer' ? r.why : r.status === 'duplicate' ? 'Skipped' : '') }, { head: 'Amount', num: true, cell: (r) => r.txn && money(r.txn.postings[0].amount, true) }]} />
+        <p><b>{count('new')}</b> new · <b>{count('transfer')}</b> matched transfers · <b>{count('entered')}</b> already typed in · <b>{count('duplicate')}</b> already recorded · <b className={count('error') ? 'bad' : ''}>{count('error')}</b> rejected</p>
+        <Table rows={rows} keyOf={(r) => String(r.line)} page={15} columns={[{ head: 'Line', cell: (r) => r.line }, { head: 'Date', cell: (r) => r.txn?.date }, { head: 'Description', cell: (r) => r.txn?.description ?? <span className="bad">{r.error}</span> }, { head: 'Category', cell: (r) => (r.status === 'new' ? <span title={r.why}>{db.accounts.get(r.txn!.postings[1].accountId)?.name}</span> : r.status === 'transfer' ? r.why : r.status === 'entered' ? <>{r.why} <button type="button" className="quiet" onClick={() => setAsNew(new Set([...asNew, r.line]))}>It is a second one</button></> : r.status === 'duplicate' ? 'Skipped' : '') }, { head: 'Amount', num: true, cell: (r) => r.txn && money(r.txn.postings[0].amount, true) }]} />
         <div className="filters"><label>Statement closing balance (optional check)<input inputMode="decimal" value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
           {stated !== null && <p className={stated === balance ? 'good' : 'warn'}>{stated === balance ? '✓ Reconciles exactly' : `● Records would show ${money(balance, true)}; ${money(stated - balance, true)} apart. Check the opening balance or missing statements.`}</p>}</div>
-        <button onClick={commit} disabled={!count('new') && !count('transfer')}>Import {count('new') + count('transfer')}</button>
+        <button onClick={commit} disabled={!count('new') && !count('transfer') && !count('entered')}>Import {count('new') + count('transfer') + count('entered')}</button>
       </>}
     </>
   )
@@ -295,6 +297,7 @@ function TextPreview({ file }: { file: File }) {
 function Rules() {
   const { db, store, canEdit, run } = useApp()
   const [editing, setEditing] = useState<Rule | null>(null)
+  const unchanged = () => assertUnchanged(store.db, 'rules', editing!.id, editing!._rev)
   const categories = list(db, 'accounts').filter((a) => a.kind === 'expense' || a.kind === 'income').map((a): [string, string] => [a.id, a.name])
   const rows = ranked(db)
   return (
@@ -306,9 +309,9 @@ function Rules() {
       </Card>
       {editing && <Sheet title="Rule" onClose={() => setEditing(null)}>
         <p className="muted">Would change {preview(db, editing).length} existing entries if applied to history.</p>
-        <Form fields={[{ k: 'contains', label: 'Description contains' }, { k: 'categoryId', label: 'Category', type: 'select', options: categories }, { k: 'merchant', label: 'Rename payee to', optional: true }, { k: 'accountId', label: 'Only in account', type: 'select', options: [['', 'Any'], ...list(db, 'accounts').filter((a) => a.kind === 'asset' || a.kind === 'liability').map((a): [string, string] => [a.id, a.name])] }, { k: 'min', label: 'Amount at least', type: 'money', optional: true }, { k: 'max', label: 'Amount at most', type: 'money', optional: true }, { k: 'projectId', label: 'Assign to project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] }, { k: 'priority', label: 'Priority', type: 'int' }, { k: 'enabled', label: 'On', type: 'check' }, { k: 'history', label: 'Also apply to earlier entries now', type: 'check' }]}
-          value={editing} onSave={async ({ history, ...r }) => { const rule = { ...r, id: db.rules.has(r.id) ? r.id : safeId(r.id) }; await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? preview(db, rule).map((x) => ({ c: 'txns' as const, id: x.after.id, v: x.after })) : [])], 'Save rule'); setEditing(null) }}
-          onDelete={db.rules.has(editing.id) ? async () => { await store.apply([{ c: 'rules', id: editing.id, v: null }], 'Delete rule'); setEditing(null) } : undefined} />
+        <Form fields={[{ k: 'contains', label: 'Description contains' }, { k: 'categoryId', label: 'Category', type: 'select', options: categories }, { k: 'merchant', label: 'Rename payee to', optional: true }, { k: 'accountId', label: 'Only in account', type: 'select', options: [['', 'Any'], ...list(db, 'accounts').filter((a) => a.kind === 'asset' || a.kind === 'liability').map((a): [string, string] => [a.id, a.name])] }, { k: 'min', label: 'Amount at least', type: 'money', optional: true }, { k: 'max', label: 'Amount at most', type: 'money', optional: true }, { k: 'projectId', label: 'Assign to project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] }, { k: 'priority', label: 'Priority', type: 'int', zero: true }, { k: 'enabled', label: 'On', type: 'check' }, { k: 'history', label: 'Also apply to earlier entries now', type: 'check' }]}
+          value={editing} onSave={async ({ history, ...r }) => { unchanged(); const rule = { ...r, id: db.rules.has(r.id) ? r.id : safeId(r.id) }; await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? preview(db, rule).map((x) => ({ c: 'txns' as const, id: x.after.id, v: x.after })) : [])], 'Save rule'); setEditing(null) }}
+          onDelete={db.rules.has(editing.id) ? async () => { unchanged(); await store.apply([{ c: 'rules', id: editing.id, v: null }], 'Delete rule'); setEditing(null) } : undefined} />
       </Sheet>}
     </>
   )

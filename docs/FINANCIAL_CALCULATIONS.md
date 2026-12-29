@@ -31,3 +31,57 @@ Security, Medicare, Washington premiums (no tax for other states) and the
 contributions on the job. Health premiums and other deductions are not known.
 Estimates are labelled, are never stored as paychecks and do not enter the tax
 forecast. A paystub replaces them.
+
+## One month of regular pay
+
+Every screen uses the same two figures (changed December 2026; before this,
+five screens gave five different "left over" amounts, and Budget left out any
+bill that had no category target).
+
+```
+Left from regular pay = baseline take-home − required debt payments − bills
+                        − everyday spending − a month's share of yearly costs
+                        − tax to set aside
+Free to direct        = left from regular pay (or your own spare amount)
+                        + extra-job pay kept for debt and savings
+                        − planned investing
+```
+
+Both are unknown until take-home and usual spending are known. Left may be
+negative. The debt plan itself is unchanged: it still sends the spare amount
+before investing to debts and savings, so its dates can be slightly earlier than
+the scenario path when monthly investing is set.
+
+## Pay entered twice
+
+A scheduled "Income" item is left out of the forecast, and reported on Bills, when
+it is a job's pay: its dates fall within three days of the pay dates at the same
+rhythm and its amount is within 10% of take-home, or its name contains the
+employer and the amount is within 25%. "It is separate income" counts it again.
+Without this the forecast counted the pay twice.
+
+## Minimum payments only
+
+If paying only the required amounts never clears the debts within 50 years, no
+"interest saved" figure is given. It used to report the difference from a total
+that had grown without limit.
+
+## Imports and typed entries
+
+An imported line matches a hand-typed entry on the same account with the same
+amount within four days. The typed entry is kept and takes the bank's
+fingerprint; reversing the import restores it. "It is a second one" adds the
+line as new.
+
+## Blank and zero
+
+A blank number is refused unless the field means "none" when blank. Gross pay
+and federal withholding are required on a paycheck. A statement with no interest
+rate no longer creates debt terms at 0%. Zeros recorded earlier cannot be told
+from blanks, so 0% rates and $0 targets are listed under "What needs attention".
+
+## Provisional tax
+
+Until every job has a paystub in the tax year there is no balance. The engine's
+provisional estimate is now shown, labelled, with the amount if the unrecorded
+jobs withhold nothing.

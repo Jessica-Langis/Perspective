@@ -303,6 +303,26 @@ struct SupplementalShare {
     retention_bp: i64,
 }
 
+/// One month of regular pay, line by line, so every screen gives one answer.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Monthly {
+    take_home: i64,
+    required: i64,
+    bills: i64,
+    everyday: i64,
+    irregular: i64,
+    tax: i64,
+    /// Left from regular pay; negative when it does not cover the month.
+    left: i64,
+    extra_kept: i64,
+    invest: i64,
+    /// A spare amount the owner set, used instead of `left`.
+    fixed: Option<i64>,
+    /// Free to direct to debt and savings.
+    free: i64,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Plan {
@@ -315,7 +335,11 @@ struct Plan {
     extra: i64,
     gap: i64,
     effective_share_bp: i64,
-    minimums_only_interest: i64,
+    minimums_only_interest: Option<i64>,
+    /// Paying only what is required would never clear the debt.
+    minimums_never_clear: bool,
+    /// Where regular pay goes; absent until pay and spending are both known.
+    monthly: Option<Monthly>,
     chosen: Outcome,
     strategies: Vec<Outcome>,
     shares: Vec<Outcome>,
@@ -462,6 +486,25 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
     if settings.monthly_extra.is_some_and(|e| e > feasibility.surplus) {
         notes.push("The monthly amount you set is more than your records show as spare.".into());
     }
+    let invest = w.assumptions.monthly_invest;
+    let irregular = if w.budget_settings.ceiling.is_some() { 0 } else { planned_year / 12 };
+    let monthly = (budget.baseline.is_some() && spending_known).then(|| {
+        let left = income - spending - minimums - tax_funding;
+        let bills = other_payments.min(spending);
+        Monthly {
+            take_home: income,
+            required: minimums,
+            bills,
+            everyday: spending - bills - irregular,
+            irregular,
+            tax: tax_funding,
+            left,
+            extra_kept: added,
+            invest,
+            fixed: settings.monthly_extra,
+            free: settings.monthly_extra.unwrap_or(left) + added - invest,
+        }
+    });
     let share_with_supplemental = |share: i64| {
         if added == 0 {
             return share;
@@ -491,10 +534,13 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
         }
         out
     };
-    let baseline = run(settings.strategy, 0, false).interest;
+    let required_only = run(settings.strategy, 0, false);
+    // Never clearing means no total to compare with, however large the sum got.
+    let never = !planned_debts.is_empty() && required_only.months.is_none();
+    let baseline = (!never).then_some(required_only.interest);
     let against = |strategy, share| {
         let mut out = run(strategy, share, true);
-        out.interest_saved = baseline - out.interest;
+        out.interest_saved = baseline.map(|b| b - out.interest);
         out
     };
     let mut chosen = against(settings.strategy, settings.savings_share_bp);
@@ -561,6 +607,8 @@ fn plan(c: &Ctx, budget: &Budget, cash: &Forecast) -> Plan {
         gap: short,
         effective_share_bp: effective,
         minimums_only_interest: baseline,
+        minimums_never_clear: never,
+        monthly,
         chosen,
         strategies,
         shares,

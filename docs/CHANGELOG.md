@@ -1,5 +1,13 @@
 # Changelog
 
+## 28 December 2026
+
+- Sample data is no longer offered on the published site, and `#demo` no longer opens it.
+- Fixed: pay counted twice; absurd "interest saved"; typed purchases duplicated by
+  import; "Left of baseline" ignoring bills; dated records copied on correction;
+  blanks saved as zero; minus sign needed for expenses; stale forms overwriting.
+- Provisional tax is shown; one monthly breakdown with two figures.
+
 ## 2.0.0 (27 December 2026)
 Deployed to GitHub Pages and connected to Google.
 

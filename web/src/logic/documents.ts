@@ -121,7 +121,7 @@ export function extract(type: DocType, text: string): Fields {
 
 /** The fields that must be present before a document can be recorded. */
 const REQUIRED: Partial<Record<DocType, string[]>> = {
-  paystub: ['payDate', 'gross', 'net'], receipt: ['date', 'total'], bankStatement: ['date', 'closingBalance'],
+  paystub: ['payDate', 'gross', 'net', 'federalTax'], receipt: ['date', 'total'], bankStatement: ['date', 'closingBalance'],
   cardStatement: ['date', 'closingBalance', 'dueDate'], loan: ['date', 'closingBalance'], retirement: ['date', 'value'], bill: ['amountDue', 'dueDate'],
 }
 export const missingFields = (type: DocType, f: Fields) => (REQUIRED[type] ?? []).filter((k) => f[k] === null || f[k] === undefined || f[k] === '')
@@ -183,7 +183,7 @@ export function commitDocument(db: DB, doc: Rec, type: DocType, f: Fields, to: T
         ...(type === 'loan' && f.payment ? { minimum: f.payment, escrow: f.escrow ?? 0 } : {}),
       }
       // Terms are saved only when there is a required payment; otherwise the statement is filed and the gap stays visible.
-      if (terms.payInFull || terms.minimum > 0) ops.push({ c: 'debtTerms', id: to.accountId, v: terms })
+      if (terms.payInFull || (terms.minimum > 0 && (f.apr || old))) ops.push({ c: 'debtTerms', id: to.accountId, v: terms })
     }
   } else if (type === 'retirement') {
     if (!to.accountId) throw new Error('Choose the investment account')

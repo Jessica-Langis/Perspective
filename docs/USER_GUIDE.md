@@ -20,3 +20,14 @@ filing status; mark weekend or extra jobs *Supplemental*) → Money → Budget.
   black out.
 
 On a phone, use the browser menu → Add to Home screen.
+
+## Entering and correcting
+
+- Choose **Out** or **In** and type the amount without a minus sign.
+- A blank number is not zero: type 0 when you mean none.
+- When importing, a line you already typed is matched, not added again. Press
+  **It is a second one** if you really bought twice.
+- If someone else changes a record while you have it open, close it and open it
+  again before saving.
+- **Left from regular pay** and **Free to direct** mean the same everywhere; open
+  "How this is worked out" to see the parts.

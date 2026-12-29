@@ -2,8 +2,8 @@
 
 | Check | Result |
 |---|---|
-| `cargo test --release` | hfi-calc 97 passed, 1 ignored; hfi-ledger 16 passed; facade 1 passed |
-| `npm test` | 41 passed: backend 22, logic 13, engine 4, client with backend 2 |
+| `cargo test --release` | hfi-calc 98 passed, 1 ignored; hfi-ledger 16 passed; facade 1 passed |
+| `npm test` | 69 passed, including 16 for the December 2026 audit faults |
 | `tsc --noEmit`, `npm run build` | pass |
 | `npm run check:public` | pass (15 text files) |
 | `npm audit` | 0 known vulnerabilities |
@@ -22,7 +22,7 @@ restore, tamper, repeat setup.
 - The owner completed setup and reports "it works". Which individual checks were
   run was not recorded.
 
-## Browser checks (sample data)
+## Browser checks (sample data, development copy)
 Every destination opened at phone width (375 px) and desktop: no sideways page
 scroll, no "NaN"/"undefined", no console errors after fixes. CSV import, a PDF
 paystub and a photographed receipt were read and recorded in the dev build; photo

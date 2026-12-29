@@ -1,6 +1,6 @@
 // Statement import: column detection, categories, duplicates, transfers, rollback.
 import { engine } from '../engine.ts'
-import { list, uid, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+import { list, uid, OPENING, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 import { dayGap } from '../data/format.ts'
 import { categorySide, moneySide, suggest, applyRule } from './rules.ts'
 
@@ -37,7 +37,7 @@ export function detectMapping(sample: string[][]): { mapping: Mapping; confident
   }
 }
 
-export type PreviewRow = { line: number; status: 'new' | 'duplicate' | 'transfer' | 'error'; error?: string; txn?: Txn; why?: string; matchId?: string }
+export type PreviewRow = { line: number; status: 'new' | 'entered' | 'duplicate' | 'transfer' | 'error'; error?: string; txn?: Txn; why?: string; matchId?: string }
 
 const counterpart = (db: DB, accountId: string, amount: number, date: string, used: Set<string>) =>
   (list(db, 'txns') as Txn[]).find((t) => {
@@ -48,7 +48,15 @@ const counterpart = (db: DB, accountId: string, amount: number, date: string, us
       /transfer|xfer|payment|autopay|online pmt|thank you/i.test(t.description)
   })
 
-export function previewImport(db: DB, accountId: string, text: string, mapping: Mapping): PreviewRow[] {
+/** A purchase typed by hand, waiting for its bank line. */
+const typedIn = (db: DB, accountId: string, amount: number, date: string, used: Set<string>) =>
+  (list(db, 'txns') as Txn[])
+    .filter((t) => !t.voided && !used.has(t.id) && !t.batchId && !t.print && !t.externalId && !t.prints?.[accountId] &&
+      !t.postings.some((p) => p.accountId === OPENING) && t.postings.some((p) => p.accountId === accountId && p.amount === amount) && Math.abs(dayGap(t.date, date)) <= 4)
+    .sort((x, y) => Math.abs(dayGap(x.date, date)) - Math.abs(dayGap(y.date, date)))[0]
+
+/** `asNew` holds the line numbers the owner says are a second purchase, not the one already typed. */
+export function previewImport(db: DB, accountId: string, text: string, mapping: Mapping, asNew: Set<number> = new Set()): PreviewRow[] {
   const rows = engine<any[]>('csvParse', { text, mapping })
   const existing = new Map<string, number>()
   const ids = new Set<string>()
@@ -68,6 +76,8 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
     const draft: Txn = { id: uid(), date: p.date, description: p.description, memo: p.memo, print: p.fingerprint, externalId: p.externalId,
       postings: [{ accountId, amount: p.amount }, { accountId: p.amount < 0 ? 'uncategorized-expense' : 'uncategorized-income', amount: -p.amount }] }
     if (duplicate) return { line: r.line, status: 'duplicate', txn: draft }
+    const entry = asNew.has(r.line) ? undefined : typedIn(db, accountId, p.amount, p.date, used)
+    if (entry) { used.add(entry.id); return { line: r.line, status: 'entered', txn: draft, matchId: entry.id, why: `Already entered as "${entry.description}" on ${entry.date}` } }
     const match = counterpart(db, accountId, p.amount, p.date, used)
     if (match) { used.add(match.id); return { line: r.line, status: 'transfer', txn: draft, matchId: match.id, why: `Other side of "${match.description}" on ${match.date}` } }
     const s = suggest(db, draft)
@@ -84,6 +94,12 @@ export function importOps(db: DB, accountId: string, fileName: string, rows: Pre
   let added = 0
   for (const r of rows) {
     if (r.status === 'new') { ops.push({ c: 'txns', id: r.txn!.id, v: { ...r.txn!, batchId } }); added++ }
+    if (r.status === 'entered') {
+      const old = db.txns.get(r.matchId!) as Txn
+      merged.push({ id: old.id, before: old })
+      // The typed entry stays; it gains the bank's fingerprint so it is not added again.
+      ops.push({ c: 'txns', id: old.id, v: { ...old, prints: { ...old.prints, [accountId]: r.txn!.print ?? '' }, ...(r.txn!.externalId ? { externalId: r.txn!.externalId } : {}), memo: old.memo || r.txn!.description } })
+    }
     if (r.status === 'transfer') {
       // One transfer, not an expense and an income.
       const old = db.txns.get(r.matchId!) as Txn

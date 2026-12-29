@@ -94,6 +94,8 @@ export function LineChart({ series, labels, height = 180 }: { series: { name: st
 export type Field = {
   k: string; label: string; type?: 'text' | 'money' | 'percent' | 'number' | 'int' | 'date' | 'month' | 'select' | 'check'
   options?: [string, string][]; hint?: string; optional?: boolean; show?: (v: any) => boolean
+  /** A blank number means none, not unknown. Without this or `optional`, a number must be typed. */
+  zero?: boolean
 }
 
 const toText = (f: Field, v: any) => (v === null || v === undefined ? '' : f.type === 'money' || f.type === 'percent' ? String(v / 100) : String(v))
@@ -105,8 +107,15 @@ export function typed(s: string | undefined, scale = 1) {
   return clean && Number.isFinite(n) ? Math.round(n * scale * 100) / 100 : null
 }
 
-function fromText(f: Field, s: string) {
-  if (s.trim() === '') return f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int' ? (f.optional ? null : 0) : ''
+const numeric = (f: Field) => f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int'
+
+export function fromText(f: Field, s: string) {
+  if (s.trim() === '') {
+    if (!numeric(f)) return ''
+    if (f.optional) return null
+    if (f.zero) return 0
+    throw new Error(`${f.label}: enter a number (0 if none)`)
+  }
   if (f.type === 'money' || f.type === 'percent') {
     const n = Number(s.replace(/[$,%\s]/g, ''))
     if (!Number.isFinite(n)) throw new Error(`${f.label}: enter a number`)
@@ -127,7 +136,7 @@ export function Form({ fields, value, onSave, onDelete, submit = 'Save', preview
     try { await fn() } catch (e: any) { setError(e.message) } finally { setBusy(false) }
   }
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f, text[f.k])])) }); form.removeAttribute('data-dirty') }) }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f.show && !f.show(text) ? { ...f, zero: true } : f, text[f.k])])) }); form.removeAttribute('data-dirty') }) }}>
       {fields.filter((f) => !f.show || f.show(text)).map((f) => (
         <Fragment key={f.k}>
         {preview && f.k === previewBefore && <div className="wide-row">{preview(text)}</div>}
@@ -136,7 +145,7 @@ export function Form({ fields, value, onSave, onDelete, submit = 'Save', preview
           {f.type === 'select' ? <select value={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.value })}>{f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             : f.type === 'check' ? <input type="checkbox" checked={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.checked })} />
               : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int' ? 'decimal' : undefined}
-                value={text[f.k]} required={!f.optional && f.type !== 'money' && f.type !== 'percent' && f.type !== 'number' && f.type !== 'int'} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
+                value={text[f.k]} required={!f.optional && !numeric(f)} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
           {f.hint && <small>{f.hint}</small>}
         </label>
         </Fragment>))}

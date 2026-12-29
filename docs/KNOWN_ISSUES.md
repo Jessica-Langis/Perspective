@@ -11,4 +11,9 @@
 - The file picker offers .xls, .doc and .heic, which are then reported unsupported.
 - Old backups are not pruned.
 - Sign-in attempt limits are shared by everyone, so junk requests can delay sign-in.
-- See ACCEPTANCE_CRITERIA for missing requirements.
+- Debt plan dates ignore planned monthly investing (see FINANCIAL_CALCULATIONS).
+- Typing an entry after its bank line was imported still records it twice.
+- A pay raise can only be entered by overwriting the salary (audit P1-1).
+- Records duplicated by an earlier date correction are not removed automatically.
+- See AUDIT_2026-12 for the remaining usability findings and ACCEPTANCE_CRITERIA
+  for missing requirements.

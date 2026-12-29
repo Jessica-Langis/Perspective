@@ -20,6 +20,10 @@ const SESSION_KEY = 'perspective-session'
 
 declare global { interface Window { google?: any } }
 
+// Invented sample records are for previewing changes on a development machine.
+// The published site has no way into them.
+const SAMPLE = import.meta.env.DEV
+
 function SignIn({ api, onSignedIn, onDemo }: { api: Api | null; onSignedIn: () => void; onDemo: () => void }) {
   const button = useRef<HTMLDivElement>(null)
   const [message, setMessage] = useState('')
@@ -46,7 +50,7 @@ function SignIn({ api, onSignedIn, onDemo }: { api: Api | null; onSignedIn: () =
         <p>Your household’s private wealth studio.</p>
         {api ? <div ref={button} className="google" /> : <p className="muted">Google sign-in is not set up for this copy yet. See the setup guide.</p>}
         {message && <p className="error" role="alert">{message}</p>}
-        <button className="quiet" onClick={onDemo}>Explore with invented sample data</button>
+        {SAMPLE && <button className="quiet" onClick={onDemo}>Explore with invented sample data (development only)</button>}
       </div>
     </main>
   )
@@ -124,14 +128,14 @@ export function Root() {
   useEffect(() => { applyLook(look) }, [look])
 
   const open = useCallback(async (demo: boolean) => {
-    const store = createStore(demo ? memoryBackend(demoOps(todayText())) : googleBackend(api!))
+    const store = createStore(SAMPLE && demo ? memoryBackend(demoOps(todayText())) : googleBackend(api!))
     try { setError(''); await store.load(); setLive({ store, demo }) } catch (e: any) { setError(e.message); if (e.code === 'auth_required') localStorage.removeItem(SESSION_KEY) }
   }, [api])
 
   useEffect(() => {
     loadEngine().then(() => {
       setReady(true)
-      if (location.hash.includes('demo')) { location.hash = '#/home'; void open(true); return }
+      if (SAMPLE && location.hash.includes('demo')) { location.hash = '#/home'; void open(true); return }
       try { if (api?.restore(JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'))) void open(false) } catch { /* sign in again */ }
     }, (e) => setError(e.message))
   }, [api, open])

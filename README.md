@@ -15,7 +15,7 @@ owner's Google account since 27 December 2026. The owner reports it works; see
 cd web
 npm install
 npm run engine   # needs Rust with the wasm32-unknown-unknown target
-npm run dev      # then "Explore with invented sample data"
+npm run dev      # sample data is offered here only, never on the published site
 ```
 
 `npm test`, `npm run build`, `npm run check:public`; engine tests with

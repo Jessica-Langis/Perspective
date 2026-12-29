@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { Api } from '../data/google.ts'
 import type { Store } from '../data/store.ts'
+import { assertUnchanged, saveOps } from '../logic/entry.ts'
 import { uid, type Collection, type DB, type Rec } from '../data/model.ts'
 import { Card, Form, Sheet, Table, type Column, type Field } from './kit.tsx'
 
@@ -30,8 +31,8 @@ export function Records({ title, collection, rows, columns, fields, fresh, prepa
       {editing && (
         <Sheet title={`${isNew ? 'Add' : 'Edit'} · ${title}`} onClose={() => setEditing(null)}>
           <Form fields={typeof fields === 'function' ? fields(editing) : fields} value={editing} preview={preview} previewBefore={previewBefore}
-            onSave={async (v) => { const record = prepare ? prepare(v) : v; await store.apply([{ c: collection, id: record.id, v: record }], `Save ${title}`); setEditing(null) }}
-            onDelete={isNew ? undefined : async () => { await store.apply([{ c: collection, id: editing.id, v: null }], `Delete ${title}`); setEditing(null) }} />
+            onSave={async (v) => { const record = prepare ? prepare(v) : v; assertUnchanged(store.db, collection, editing.id, editing._rev); await store.apply(saveOps(store.db, collection, editing, record), `Save ${title}`); setEditing(null) }}
+            onDelete={isNew ? undefined : async () => { assertUnchanged(store.db, collection, editing.id, editing._rev); await store.apply([{ c: collection, id: editing.id, v: null }], `Delete ${title}`); setEditing(null) }} />
         </Sheet>)}
     </Card>
   )

@@ -4,6 +4,7 @@ import { list, UNCAT_IN, UNCAT_OUT, type DB, type Txn } from '../data/model.ts'
 import { money, pct, addDays, addMonths, dayGap, monthName } from '../data/format.ts'
 import { coverage } from './documents.ts'
 import { categorySide, moneySide, merchantKey } from './rules.ts'
+import { zeroChecks } from './entry.ts'
 import { facts, measure } from './analytics.ts'
 
 export type Insight = {
@@ -46,6 +47,7 @@ export function buildInsights(db: DB, a: any, today: string): Insight[] {
     const missing = c.missing.filter((m) => m < today.slice(0, 7))
     if (missing.length) add({ id: `gap-${c.account.id}`, level: 'data', title: `${c.account.name} is missing ${missing.length} month${missing.length > 1 ? 's' : ''}`, why: `Nothing recorded for ${missing.map(monthName).join(', ')}.`, evidence: [], go: 'documents' })
   }
+  for (const title of zeroChecks(db)) add({ id: `zero-${title}`, level: 'data', title, why: 'Blank fields used to be saved as zero. If this is not really zero, correct it under Plan.', evidence: [] })
   const review = list(db, 'documents').filter((d) => ['review', 'pending', 'waiting', 'failed'].includes(d.status)).length
   if (review) add({ id: 'review', level: 'data', title: `${review} document${review > 1 ? 's' : ''} waiting for you`, why: 'Their figures are not in your records yet.', evidence: [], go: 'documents' })
 
