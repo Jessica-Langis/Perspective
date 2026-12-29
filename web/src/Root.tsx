@@ -20,6 +20,11 @@ import Settings from './pages/Settings.tsx'
 const PAGES = [['home', 'Home', '⌂'], ['money', 'Money', '$'], ['explore', 'Explore', '◔'], ['plan', 'Plan', '⚑'], ['wealth', 'Wealth', '▲'], ['documents', 'Documents', '▤']] as const
 const SESSION_KEY = 'perspective-session'
 
+// Where each page was scrolled to, and whether the last step was taken in the app.
+const scrolled = new Map<string, number>()
+let pushed = false
+const pageOf = (route: string) => route.split('?')[0]
+
 declare global { interface Window { google?: any } }
 
 // Invented sample records are for previewing changes on a development machine.
@@ -66,7 +71,26 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
   const [toast, setToast] = useState('')
   const [adding, setAdding] = useState(false)
   const today = todayText()
-  useEffect(() => { const f = () => { setRoute(location.hash.slice(2) || 'home'); window.scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  // The place on Home that an investigation started from, so it can be returned to.
+  const [back, setBack] = useState('')
+  const previous = useRef(route)
+  useEffect(() => {
+    history.scrollRestoration = 'manual'
+    const f = () => {
+      const next = location.hash.slice(2) || 'home', old = previous.current
+      previous.current = next
+      if (pushed) { history.replaceState({ inApp: true }, ''); pushed = false }
+      const [from, to] = [pageOf(old), pageOf(next)]
+      if (from !== to) scrolled.set(from, window.scrollY)
+      if (to === 'home') setBack('')
+      else if (from === 'home') setBack(old)
+      setRoute(next)
+      // Opening or closing a drawer keeps the page where it is.
+      if (from !== to) requestAnimationFrame(() => window.scrollTo(0, to === 'home' ? scrolled.get('home') ?? 0 : 0))
+    }
+    addEventListener('hashchange', f)
+    return () => removeEventListener('hashchange', f)
+  }, [])
   const db = store.db
   const analysis = useMemo(() => { try { return { a: engine('analyze', toWorld(db, today, month)) } } catch (e: any) { return { error: e.message as string } } }, [db, today, month])
   const say = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? '' : t)), 6000) }, [])
@@ -103,6 +127,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
         <header className="top" style={{ backgroundImage: `var(--veil), url(art/${look.theme}/backdrop.webp)` }}>
           <h1>{title}</h1>
           <div className="row">
+            {back && <a className="pill" href={`#/${back}`}>← Back to Home</a>}
             {demo && <span className="pill">Sample data</span>}
             {store.undoLabel && role !== 'viewer' && <button className="pill" onClick={() => run(() => store.undo(), 'Undone')}>↶ Undo</button>}
             <a className="pill" href="#/settings">Settings</a>
@@ -110,10 +135,10 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
         </header>
         <main>
           {analysis.a ? (
-            <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { location.hash = `#/${r}` } }}>
+            <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { if (location.hash !== `#/${r}`) { pushed = true; location.hash = `#/${r}` } } }}>
               {role !== 'viewer' && page !== 'settings' && page !== 'documents' && page !== 'review' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
               {adding && <QuickAdd onClose={() => setAdding(false)} />}
-              {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} onExit={onExit} /> : <Home />}
+              {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore key={query} params={params} /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} onExit={onExit} /> : <Home params={params} />}
             </AppProvider>
           ) : <p className="error">The records could not be calculated: {analysis.error}</p>}
         </main>

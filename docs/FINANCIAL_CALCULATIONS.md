@@ -184,8 +184,8 @@ is worked out with today's tax rules.
 
 Each makes one ordinary scenario change (one-off, loan purchase, monthly cost or
 job ending) and runs the same engine. The preview compares 12 months. The engine's
-"free to direct" figure does not subtract a new loan's payment, so the preview
-hides that row for loans; the What if comparison still shows it. Extra payments
+"free to direct" figure subtracts a new loan's payment while the loan runs
+(corrected 29 December 2026). Extra payments
 in the debt plan apply to the new loan too, so it can clear early.
 
 ## Statement checks
@@ -196,3 +196,29 @@ It does not replace the records. A difference stays under "What needs attention"
 until the records agree. An adjustment is a transaction against Opening balances,
 so it is never counted as spending or income. Property and investment values are
 stored as dated values, as before.
+
+## Spending intelligence (29 December 2026)
+
+- **Consumption spending:** spending entries less reimbursements. Transfers, card
+  payments, loan principal and savings are not spending; loan interest is.
+- **Retained income:** income less consumption spending. It includes money then used
+  for principal or savings.
+- **Ordinary spending:** consumption less planned irregular and unexpected.
+- **Primary coverage:** over up to three complete months, primary income against
+  ordinary spending plus loan principal.
+- **Type of spending,** first match wins: no category → unclassified; tag
+  `unexpected` or `emergency` → unexpected; in a project, tagged `planned`, or
+  matching a planned cost (within 25% and 45 days) → planned irregular; a scheduled
+  bill → essential if variable, recurring if a choice, otherwise fixed; housing,
+  insurance and interest → fixed; subscriptions → recurring; otherwise by the
+  category's necessity.
+- **Complete month:** over; records start by the 7th; no watched checking or card
+  account is missing for the month, or stops before the 20th when it usually runs
+  later. This is a guess and can be wrong for quiet accounts.
+- **Comparisons:** a finished month against the average of up to three complete
+  months before it; the current month against the same days of the last complete one.
+- **Worth mentioning:** a change of at least $50 and 10% in habitual spending.
+- **Ranking:** by kind of finding, then size (monthly and one-off amounts are not
+  converted into each other), area, urgency and persistence, less low confidence.
+- **Price rise:** also recognised when the new price has repeated, for up to three charges.
+- **Interest ahead** is Unknown when a debt lacks terms or is never paid off.

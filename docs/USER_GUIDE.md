@@ -68,10 +68,16 @@ done the list becomes one folded line at the bottom. **Hide** puts it away.
 
 ## Home
 
-In order: what is free until the next pay (and the largest cost still ahead),
-whether regular pay covers the month, up to three things that need you, and what
-changed in spending and net worth. Tap a figure to see what it is made of.
-**Coming up**, **Ahead**, **Goals** and last month's briefing are folded below.
+In order: a summary (income, spending, retained, cash), a plain picture of the month,
+what needs you, **Where our money goes** (by category, merchant or type) beside income
+and spending by month, what is changing, opportunities and financial health, then
+progress and outlook. Switch between the last complete month and **This month so far**.
+
+Press **Look** on a finding, or any bar or row, to see what drove it, who was paid and
+the entries. **Back to Home** returns you to the same place. In that panel,
+**Track spending less here** (optionally with a monthly target) measures whether a
+change holds; results appear under progress. A figure marked incomplete or estimated
+says why.
 
 ## Updating balances
 
@@ -97,7 +103,7 @@ the same step when you return.
 
 ## Can we afford…?
 
-From **Ahead**, folded on Home, or Plan → What if. Enter the price and whether it is paid
+Plan → What if. Enter the price and whether it is paid
 with money you have or a loan; the next 12 months are shown as now and with it.
 **Lose a job** and **New monthly cost** work the same way. Nothing is kept unless
 you press **Save to compare**.

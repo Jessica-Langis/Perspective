@@ -24,6 +24,13 @@ export function need(i: Insight): Need {
   const txns = i.txnIds?.length ? `money?ids=${i.txnIds.slice(0, 40).join(',')}` : 'money'
   const say = (title: string, button: string, to: string) => ({ title, button, to })
   if (is('data')) return gap(after(i.id, 'data-'))
+  if (is('change') || is('trend') || is('swap') || is('drift') || is('irregular') || is('concentration-merchant') || is('lifestyle-inflation') || is('intent')) return say(i.title, 'Look', txns)
+  if (is('dependency') || is('independent') || is('extrapay')) return say(i.title, 'Look', PAY)
+  if (is('tax-short')) return say('Tax reserve is short', 'Open taxes', TAXES)
+  if (is('jobend')) return say(i.title, 'Test it', 'plan?tab=What if')
+  if (is('upcoming') || is('near-goal')) return say(i.title, 'Open goals', GOALS)
+  if (is('unclassified')) return say(i.title, 'Name them', 'review')
+  if (is('partial')) return say(i.title, 'Documents', 'documents')
   if (is('cash-shortfall')) return say(i.title, 'See forecast', BILLS)
   if (is('safe-to-spend')) return say('Not enough cash before next pay', 'See bills', BILLS)
   if (is('monthly-shortfall')) return say('Pay does not cover the month', 'See budget', BUDGET)

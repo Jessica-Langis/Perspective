@@ -217,6 +217,7 @@ function BudgetTab() {
         <Form fields={[{ k: 'amount', label: 'Monthly target', type: 'money' }, { k: 'strict', label: 'Strict limit', type: 'check' }, { k: 'carryover', label: 'Carry unused money over', type: 'check' }]} value={{ amount: editing.target || suggest(editing.categoryId), strict: editing.strict, carryover: editing.carryover }}
           onSave={async (v) => { const id = `${editing.categoryId}|${month}`; assertUnchanged(store.db, 'targets', id, openedRev.current); await store.apply([{ c: 'targets', id, v: { id, categoryId: editing.categoryId, fromMonth: month, ...v } }], 'Set target'); setEditing(null) }} />
       </Sheet>}
+      <Fold title="Irregular costs, budget settings and your own take-home">
       <div className="grid">
         <Records title="Irregular and annual costs" collection="planned" rows={list(db, 'planned')} fresh={() => ({ yearly: true, categoryId: '' })}
           columns={[{ head: 'Name', cell: (r) => r.label }, { head: 'Due', cell: (r) => dateText(r.dueDate), sort: (r) => r.dueDate }, { head: 'Amount', num: true, cell: (r) => money(r.amount) }]}
@@ -228,6 +229,7 @@ function BudgetTab() {
           empty="Worked out from paychecks of jobs not marked supplemental." columns={[{ head: 'From', cell: (r) => dateText(r.fromMonth) }, { head: 'Monthly', num: true, cell: (r) => money(r.amount) }]}
           fields={(r) => { Object.assign(r, { per: r.per ?? 'monthly', payAmount: r.payAmount ?? r.amount }); return [{ k: 'fromMonth', label: 'From month', type: 'month' }, { k: 'per', label: 'Take-home is', type: 'select', options: [['weekly', 'Weekly'], ['biweekly', 'Every two weeks'], ['semimonthly', 'Twice a month'], ['monthly', 'Monthly'], ['year', 'A year']] }, { k: 'payAmount', label: 'Take-home amount', type: 'money', optional: true }] }} />
       </div>
+      </Fold>
       <Card title="Paycheck by paycheck">
         <Table rows={b.paychecks} keyOf={(p: any) => p.date} empty="Enter jobs and a paycheck to plan by pay date."
           columns={[{ head: 'Pay date', cell: (p: any) => dateText(p.date) }, { head: 'Take-home', num: true, cell: (p: any) => money(p.takeHome) }, { head: 'Everyday', num: true, cell: (p: any) => money(p.everyday) }, { head: 'Set aside', num: true, cell: (p: any) => money(p.setAside) }, { head: 'Left', num: true, cell: (p: any) => <span className={p.left < 0 ? 'bad' : ''}>{money(p.left)}</span> }]} />
@@ -242,11 +244,9 @@ function Bills() {
   const careful = cash.scenarios.find((s: any) => s.mode === 'conservative')
   const known = new Set(list(db, 'schedules').map((s) => merchantKey(s.name)))
   const found = a.recurring.filter((r: any) => !known.has(merchantKey(r.name)))
-  const takeHome: number | null = a.budget.baseline
   return (
     <>
       <div className="stats">
-        <Stat label="Take-home a month" value={takeHome === null ? 'Unknown' : money(takeHome)} note={takeHome === null ? 'Add your jobs above' : 'from your jobs'} />
         <Stat label="Scheduled bills a month" value={list(db, 'schedules').some((s) => s.kind !== 'income') ? money(a.monthlyBills) : 'None entered'} />
         <Stat label="Left from regular pay" value={money(a.plan.monthly?.left ?? null)} note="after bills, debts, spending and tax" tone={a.plan.monthly && a.plan.monthly.left < 0 ? 'bad' : undefined} />
       </div>

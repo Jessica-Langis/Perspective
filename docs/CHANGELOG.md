@@ -1,5 +1,16 @@
 # Changelog
 
+## 29 December 2026, spending intelligence (not yet published)
+
+- Home: summary, plain-language picture, where the money goes, income against
+  spending, what is changing, opportunities, health in seven areas, progress.
+- Findings open an investigation with drivers, payees and entries; return keeps your place.
+- Changes can be tracked and measured.
+- "Can we afford?" moved off Home (still under Plan, What if).
+- Corrected: What if "Free to direct" subtracts a new loan's payment; interest ahead
+  is Unknown when terms are missing; a price rise is noticed after it repeats.
+- The weekly review says when a compared month looks incomplete.
+
 ## 29 December 2026, bill categories
 
 - A new or edited bill is saved with a category, guessed from the payee's earlier

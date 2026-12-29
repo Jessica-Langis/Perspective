@@ -24,7 +24,7 @@ confirmed on real Google · P = partial · N = not implemented
 | Income calculator, dated pay changes, quick add, setup checklist | V | |
 | Home, Update balances, statement check | V | sample data only |
 | Weekly and monthly review | P | five-minute target not timed |
-| "Can we afford…?" and scenario templates | V | a loan's payment is left out of "Free to direct" in What if |
+| "Can we afford…?" and scenario templates | V | not offered on Home |
 | One list for goals, irregular costs and projects | N | waits for the owner's decision |
 | Payroll, tax, limits | V | 2027 rules |
 | Savings, debt strategies, allocation compare | V | allocation shows debt vs savings only |
@@ -42,3 +42,5 @@ confirmed on real Google · P = partial · N = not implemented
 | Page length: no phone page over three screens before a fold (audit) | P | transaction list, net worth, income and bills are longer |
 | Bill-matching window and tax reserve account settings | N | the engine reads them; no screen sets them |
 | Migration of desktop data | N | re-import statements |
+
+Spending intelligence criteria and observed results: SPENDING_INTELLIGENCE.md.

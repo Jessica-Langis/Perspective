@@ -31,8 +31,7 @@ function AffordSheet({ template, onClose }: { template: Template; onClose: () =>
         <p>{then.firstShortfall ? <span className="bad">▲ Money runs short on {dateText(then.firstShortfall, today)}.</span> : <span className="good">✓ No shortfall on the current plan.</span>}</p>
         <table className="compare"><thead><tr><th>In 12 months</th><th className="num">As now</th><th className="num">With this</th></tr></thead>
           <tbody>{([['Free each month', 'sparePerMonth'], ['Savings', 'savings'], ['Debt', 'debt'], ['Net worth', 'netWorth']] as const)
-            // The engine's free figure leaves out a new loan's payment, which is stated below instead.
-            .filter(([, k]) => !(k === 'sparePerMonth' && text.pay === 'loan')).map(([name, k]) => <tr key={k}><th>{name}</th><td className="num">{money(at(now)[k])}</td><td className="num">{money(at(then)[k])}</td></tr>)}</tbody></table>
+.map(([name, k]) => <tr key={k}><th>{name}</th><td className="num">{money(at(now)[k])}</td><td className="num">{money(at(then)[k])}</td></tr>)}</tbody></table>
         {!!now.goalDates.length && <table className="compare"><thead><tr><th>Goal reached</th><th className="num">As now</th><th className="num">With this</th></tr></thead>
           <tbody>{now.goalDates.map(([name, date]: [string, string | null], i: number) => <tr key={name}><th>{name}</th><td className="num">{reached(date)}</td><td className={then.goalDates[i][1] === date ? 'num' : 'num warn'}>{reached(then.goalDates[i][1])}</td></tr>)}</tbody></table>}
         {then.notes.map((n: string) => <p key={n}>{n}</p>)}

@@ -1,5 +1,20 @@
 # Test report
 
+## 29 December 2026, spending intelligence (invented data, this container)
+
+| Check | Result |
+|---|---|
+| `cargo test --release` | hfi-calc 106 passed, 1 ignored; hfi-ledger 16; facade 1 |
+| `npm test` | 162 passed (21 files), including 20 spending scenarios |
+| `tsc --noEmit`, `npm run build`, `npm run check:public` | pass |
+| Browser run, 1366×850 and 375×812 | pass: drill-through, return, no sideways scroll, no console errors, no Home button under 24 px |
+| Home analysis time | 32 ms at 1,000 entries, 52 ms at 5,000 (engine 42 and 88 ms) |
+
+Not tested: real phone, screen reader, contrast, live Google, real bank files, timing
+with a person.
+
+## Earlier
+
 | Check | Result |
 |---|---|
 | `cargo test --release` | hfi-calc 98 passed, 1 ignored; hfi-ledger 16 passed; facade 1 passed |

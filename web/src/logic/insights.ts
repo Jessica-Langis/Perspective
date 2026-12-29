@@ -8,27 +8,79 @@ import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
 import { facts, measure } from './analytics.ts'
+import { habitual, ledger, type Ledger } from './spending.ts'
+import { spendingFindings } from './findings.ts'
 
+export type Drill = { kind: 'category' | 'merchant' | 'cls' | 'income' | 'month' | 'txns'; key: string; month: string }
+export type Kind = 'diagnostic' | 'predictive' | 'opportunity' | 'progress' | 'risk' | 'data'
 export type Insight = {
-  id: string; level: 'act' | 'watch' | 'idea' | 'data'; title: string; why: string; action?: string
+  id: string; level: 'act' | 'watch' | 'idea' | 'data' | 'good'; title: string; why: string; action?: string
   impact?: number | null; basis?: string; evidence: string[][]; txnIds?: string[]; go?: string; signature: string
+  category?: Kind; domain?: 'stability' | 'spending' | 'tax' | 'debt' | 'savings' | 'wealth' | 'data'
+  /** What was compared. */
+  period?: string
+  timeframe?: 'once' | 'month' | 'year'
+  confidence?: 'high' | 'moderate' | 'low'
+  drill?: Drill; due?: string; persistent?: boolean
+  /** Missing data that makes other findings unreliable. */
+  blocking?: boolean
 }
 
-export function buildInsights(db: DB, a: any, today: string): Insight[] {
+/** A one-off amount and a continuing one compare only as a month's worth of each. */
+export function perMonth(i: Insight) {
+  const n = Math.abs(i.impact ?? 0)
+  const span = i.timeframe ?? (i.basis?.startsWith('a year') ? 'year' : i.basis === 'once' ? 'once' : 'month')
+  return span === 'month' ? n : Math.round(n / 12)
+}
+
+const BASE = { act: 400, watch: 250, idea: 150, good: 120, data: 100 }
+const DOMAIN = { stability: 30, spending: 20, tax: 18, debt: 16, savings: 14, wealth: 6, data: 0 }
+
+/** Higher comes first: severity, money a month, household priority, urgency, persistence and confidence. */
+export function score(i: Insight, today: string) {
+  return (i.blocking ? 360 : BASE[i.level])
+    + Math.min(60, Math.round(15 * Math.log10(1 + perMonth(i) / 1000)))
+    + DOMAIN[i.domain ?? 'spending']
+    + (i.due && i.due <= addDays(today, 14) ? 25 : 0)
+    + (i.persistent ? 12 : 0)
+    - (i.confidence === 'low' ? 40 : i.confidence === 'moderate' ? 10 : 0)
+}
+
+export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(db, a, today)): Insight[] {
   const out: Insight[] = []
   const add = (i: Omit<Insight, 'signature'>) => out.push({ ...i, signature: `${i.impact ?? ''}|${i.title}` })
 
-  for (const r of a.guidance.recommendations) add({ id: r.id, level: r.tier === 1 ? 'act' : r.tier === 2 ? 'watch' : 'idea', title: r.title, why: r.rationale,
+  for (const f of spendingFindings(db, l, today)) add(f)
+  const told = new Set(out.map((i) => i.id))
+  // Spending filed as planned or one-off is not a habit, so it is not something to cut back.
+  const irregular = new Set(l.rows.filter((r) => r.flow === 'Spending' && !habitual(r)).map((r) => r.txnId))
+  const oneOffIdea = (r: any) => {
+    const rows: any[] = a.insights.opportunities?.find((o: any) => r.id === `spend-${o.title}`)?.rows ?? []
+    const all = rows.reduce((n, x) => n + x.amount, 0)
+    return all > 0 && rows.filter((x) => irregular.has(x.txnId)).reduce((n, x) => n + x.amount, 0) * 4 >= all
+  }
+  // The tax forecast can be withheld while amounts already entered as owed are short.
+  if (a.taxReserve?.totalGap > 0 && !a.guidance.recommendations.some((r: any) => String(r.id).startsWith('tax-unfunded'))) add({ id: 'tax-short', level: 'act', category: 'risk', domain: 'tax',
+    title: `The tax reserve is ${money(a.taxReserve.totalGap)} short`, why: `The reserve is ${money(a.taxReserve.totalGap)} below what is entered as owed. Saving ${money(a.taxReserve.requiredPerPaycheck)} a paycheck closes it.`,
+    impact: a.taxReserve.totalGap, basis: 'once', timeframe: 'once', evidence: [], go: 'plan?tab=Taxes', confidence: 'high' })
+  for (const r of a.guidance.recommendations.filter((r: any) => !oneOffIdea(r))) add({ id: r.id, level: r.tier === 1 ? 'act' : r.tier === 2 ? 'watch' : 'idea', title: r.title, why: r.rationale,
+    ...about(String(r.id)), timeframe: String(r.impactBasis).startsWith('a year') ? 'year' : String(r.impactBasis).startsWith('a month') ? 'month' : 'once',
     action: r.action ?? undefined, impact: r.impact, txnIds: a.insights.opportunities?.find((o: any) => r.id === `spend-${o.title}`)?.rows.map((x: any) => x.txnId), basis: r.impactBasis, evidence: [...r.data.map((d: any) => [d.label, d.value]), ...(r.tradeoff ? [['Trade-off', r.tradeoff]] : [])], go: r.page })
 
-  for (const c of a.insights.creep ?? []) add({ id: `creep-${c.category}`, level: 'watch', title: `${c.category} spending is rising`, why: `Compared ${c.compared}: ${money(c.before)} then, ${money(c.now)} now.`,
+  for (const c of (a.insights.creep ?? []).filter((c: any) => !told.has(`trend-${c.category}`))) add({ id: `creep-${c.category}`, level: 'watch', title: `${c.category} spending is rising`, why: `Compared ${c.compared}: ${money(c.before)} then, ${money(c.now)} now.`,
     impact: c.now - c.before, basis: 'a month more', evidence: [['Change', pct(c.changeBp)], ['Confidence', c.confidence]], txnIds: c.rows.map((x: any) => x.txnId) })
   // Spending already filed under a project was planned, so it is not unusual.
   const planned = (rows: any[]) => rows.length > 0 && rows.every((x) => db.txns.get(x.txnId)?.projectId)
   for (const n of (a.insights.anomalies ?? []).filter((x: any) => !planned(x.rows))) add({ id: `odd-${n.rows[0]?.txnId ?? n.title}`, level: 'watch', title: n.title, why: n.why, evidence: [['Amount', money(n.amount, true)], ['Usual', money(n.usual, true)]], txnIds: n.rows.map((x: any) => x.txnId) })
 
   for (const r of a.recurring) if (r.high > r.low && r.rows.length >= 3) {
-    const last = r.rows.at(-1).amount, before = r.rows.at(-2).amount
+    const amounts: number[] = r.rows.map((x: any) => x.amount)
+    const last = amounts.at(-1)!
+    // A step from one steady price to another stays news for three charges, not one.
+    let k = amounts.length - 1
+    while (k > 0 && amounts[k - 1] === last) k--
+    const held = amounts.length - k
+    const before = held > 1 && held <= 3 && k >= 2 && amounts[k - 1] === amounts[k - 2] ? amounts[k - 1] : amounts.at(-2)!
     if (last > before && last - before >= Math.max(100, before * 0.03)) add({ id: `price-${merchantKey(r.name)}`, level: 'idea', title: `${r.name} costs more than last time`, why: `It went from ${money(before, true)} to ${money(last, true)}.`,
       action: 'Check the plan or cancel if you no longer use it.', impact: (last - before) * (r.cadence === 'yearly' ? 1 : 12), basis: 'a year, at the new price', evidence: [['Last charged', r.lastDate]], txnIds: r.rows.map((x: any) => x.txnId) })
   }
@@ -57,8 +109,22 @@ export function buildInsights(db: DB, a: any, today: string): Insight[] {
   const review = list(db, 'documents').filter((d) => ['review', 'pending', 'waiting', 'failed'].includes(d.status)).length
   if (review) add({ id: 'review', level: 'data', title: `${review} document${review > 1 ? 's' : ''} waiting for you`, why: 'Their figures are not in your records yet.', evidence: [], go: 'documents' })
 
-  const order = { act: 0, watch: 1, idea: 2, data: 3 }
-  return out.sort((x, y) => order[x.level] - order[y.level] || (y.impact ?? 0) - (x.impact ?? 0))
+  for (const i of out) if (!i.category) Object.assign(i, about(i.id))
+  return out.sort((x, y) => score(y, today) - score(x, today) || x.id.localeCompare(y.id))
+}
+
+/** What kind of finding an older identifier is, and about what. */
+function about(id: string): { category: Kind; domain: NonNullable<Insight['domain']> } {
+  const has = (p: string) => id === p || id.startsWith(`${p}-`)
+  const of = (category: Kind, domain: NonNullable<Insight['domain']>) => ({ category, domain })
+  if (['data', 'uncategorised', 'gap', 'zero', 'diff', 'review'].some(has)) return of('data', 'data')
+  if (['spend', 'price'].some(has)) return of('opportunity', 'spending')
+  if (['tax', 'safe-harbor', 'limit', 'near', 'match'].some(has)) return of('risk', 'tax')
+  if (['deadline', 'strategy', 'allocation'].some(has)) return of('opportunity', 'debt')
+  if (['deficit', 'buffer', 'goal'].some(has)) return of('risk', 'savings')
+  if (has('concentration')) return of('risk', 'wealth')
+  if (['cash-shortfall', 'safe-to-spend', 'monthly-shortfall', 'overdue'].some(has)) return of('risk', 'stability')
+  return of('diagnostic', 'spending')
 }
 
 /** Dismissed insights stay away until their figures materially change. */
@@ -77,6 +143,8 @@ export function briefing(db: DB, a: any, today: string): { title: string; lines:
   const lines: string[] = []
   if (!now.length) return { title: `Briefing for ${monthName(month)}`, lines: ['Nothing is recorded for last month yet. Add its statements under Documents.'] }
   const income = measure(now, 'income')!, spend = measure(now, 'spending')!
+  const state = ledger(db, a, today).state
+  for (const m of [month, prior]) { const s = state(m); if (s.state === 'partial') lines.push(`${monthName(m)} looks incomplete (${s.why.replace(/\.$/, '')}), so treat comparisons with care.`) }
   const change = (x: number, y: number) => (!before.length ? '' : x === y ? ` (the same as ${monthName(prior)})` : ` (${x > y ? 'up' : 'down'} ${money(Math.abs(x - y))} on ${monthName(prior)})`)
   lines.push(`Income was ${money(income)}${change(income, measure(before, 'income')!)}.`)
   lines.push(`Spending was ${money(spend)}${change(spend, measure(before, 'spending')!)}, leaving ${money(income - spend)}.`)

@@ -5,7 +5,7 @@ import { list, type DB, type Txn } from '../data/model.ts'
 import { addDays } from '../data/format.ts'
 
 export type Fact = {
-  txnId: string; date: string; month: string; quarter: string; year: string; flow: 'Spending' | 'Income'
+  txnId: string; categoryId: string; date: string; month: string; quarter: string; year: string; flow: 'Spending' | 'Income'
   category: string; necessity: string; merchant: string; account: string; accountType: string; member: string
   employer: string; incomeClass: string; project: string; tags: string; recurring: string; documented: string; amount: number; items: { name: string; amount: number }[]
 }
@@ -30,7 +30,7 @@ export function facts(db: DB, merchantOf: (d: string) => string, recurringNames:
       const income = c.kind === 'income'
       const employer = income ? list(db, 'jobs').find((j) => t.description.toLowerCase().includes(String(j.employer).toLowerCase()))?.employer : undefined
       out.push({
-        txnId: t.id, date: t.date, month: t.date.slice(0, 7), quarter: `${t.date.slice(0, 4)} Q${Math.ceil(Number(t.date.slice(5, 7)) / 3)}`, year: t.date.slice(0, 4),
+        txnId: t.id, categoryId: p.accountId, date: t.date, month: t.date.slice(0, 7), quarter: `${t.date.slice(0, 4)} Q${Math.ceil(Number(t.date.slice(5, 7)) / 3)}`, year: t.date.slice(0, 4),
         flow: income ? 'Income' : 'Spending', category: c.name, necessity: c.necessity || (income ? 'Income' : 'Unclassified'), merchant,
         account: money?.name ?? 'None', accountType: money?.subtype || 'other', member: t.member || 'Household',
         employer: employer ?? (income ? 'Other' : 'Not income'),
