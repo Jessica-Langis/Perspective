@@ -4,13 +4,15 @@ import { Card, Table, Sheet, Stat, Empty, Form, Tabs, Fold, type Field } from '.
 import { money, monthName, addDays, dateText } from '../data/format.ts'
 import { list, uid, type Rec, type Txn } from '../data/model.ts'
 import { engine } from '../engine.ts'
-import { extractFile, redactedCopy, ACCEPT, type Extracted } from '../logic/extract.ts'
+import { extractFile, redactedCopy, type Extracted } from '../logic/extract.ts'
 import { DOC_TYPES, FOLDER_FOR, classify, extract, candidates, commitDocument, reverseDocument, coverage, missingFields, type DocType } from '../logic/documents.ts'
 import { assertUnchanged } from '../logic/entry.ts'
 import { redactText, findSensitive } from '../logic/redact.ts'
-import { detectMapping, previewImport, importOps, reverseOps, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
+import { detectMapping, previewImport, importOps, openingOverlap, reverseOps, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
 import { merchantKey, conflicts, ranked, preview, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
+import { SortSheet } from '../ui/sort.tsx'
+import { UNCAT_IN, UNCAT_OUT } from '../data/model.ts'
 import { setting } from '../data/model.ts'
 
 type Open = { doc: Rec; x: Extracted }
@@ -25,7 +27,19 @@ const FIELD_LABELS: Record<string, string> = { payDate: 'Pay date', gross: 'Gros
 const TEXT = new Set(['employer', 'merchant', 'institution', 'provider', 'apr', 'year'])
 const fieldSpec = (k: string): Field => ({ k, label: FIELD_LABELS[k] ?? k, type: /date/i.test(k) ? 'date' : TEXT.has(k) ? 'text' : 'money', optional: true })
 
-function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
+/** So an import is never stopped for want of somewhere to put it. */
+function FirstAccount() {
+  const { store, say } = useApp()
+  return (
+    <>
+      <p>Add the account this file came from.</p>
+      <Form fields={[{ k: 'name', label: 'Nickname', hint: 'Do not enter account numbers' }, { k: 'subtype', label: 'Type', type: 'select', options: [['checking', 'Checking'], ['savings', 'Savings'], ['creditCard', 'Credit card']] }]} value={{}} submit="Add account"
+        onSave={async (v) => { const id = uid(); await store.apply([{ c: 'accounts', id, v: { id, name: v.name, subtype: v.subtype, kind: v.subtype === 'creditCard' ? 'liability' : 'asset', necessity: '', closed: false } }], 'Add account'); say('Account added') }} />
+    </>
+  )
+}
+
+function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => void; sortNext: () => void }) {
   const { db, store, today, run } = useApp()
   const sample = engine<string[][]>('csvSample', { text: open.x.text })
   const detected = detectMapping(sample)
@@ -42,7 +56,9 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
   const width = Math.max(...sample.map((r) => r.length))
   const cols: [string, string][] = Array.from({ length: width }, (_, i) => [String(i), `${i + 1}: ${sample[mapping.skipLines - 1]?.[i] ?? sample[0]?.[i] ?? ''}`.slice(0, 30)])
   const pick = (k: keyof Mapping, label: string, none = false) => <label>{label}<select value={String(mapping[k] ?? '')} onChange={(e) => setMapping({ ...mapping, [k]: e.target.value === '' ? null : Number(e.target.value) })}>{none && <option value="">—</option>}{cols.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-  const balance = accountId ? list(db, 'txns').filter((t) => !t.voided).flatMap((t) => t.postings).filter((p: any) => p.accountId === accountId).reduce((n: number, p: any) => n + p.amount, 0) + rows.filter((r) => r.status === 'new').reduce((n, r) => n + r.txn!.postings[0].amount, 0) + rows.filter((r) => r.status === 'transfer').reduce((n, r) => n + r.txn!.postings[0].amount, 0) : 0
+  const [keep, setKeep] = useState(true)
+  const overlap = accountId ? openingOverlap(db, accountId, rows) : null
+  const balance = accountId ? list(db, 'txns').filter((t) => !t.voided).flatMap((t) => t.postings).filter((p: any) => p.accountId === accountId).reduce((n: number, p: any) => n + p.amount, 0) + rows.filter((r) => r.status === 'new').reduce((n, r) => n + r.txn!.postings[0].amount, 0) + rows.filter((r) => r.status === 'transfer').reduce((n, r) => n + r.txn!.postings[0].amount, 0) + (overlap && keep ? overlap.amount - overlap.held : 0) : 0
   const stated = closing === '' ? null : Math.round(Number(closing) * 100) * (db.accounts.get(accountId)?.kind === 'liability' && Number(closing) > 0 ? -1 : 1)
   const commit = () => run(async () => {
     // Someone else may have imported this since the preview was drawn.
@@ -50,23 +66,30 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
     const fresh = previewImport(store.db, accountId, open.x.text, mapping, asNew)
     const outcome = (list: PreviewRow[]) => list.map((r) => `${r.status}:${r.matchId ?? ''}`).join()
     if (outcome(fresh) !== outcome(rows)) throw new Error('Records changed since this preview. Check it, then press Import again.')
-    const ops = importOps(store.db, accountId, open.doc.name, fresh, remember ? detected.header : '', mapping, today)
+    const ops = importOps(store.db, accountId, open.doc.name, fresh, remember ? detected.header : '', mapping, today, keep)
     if (!ops.length) throw new Error('There is nothing new to import')
     const batch = ops.find((o) => o.c === 'batches')!
     await store.apply([...ops, { c: 'documents', id: open.doc.id, v: { ...store.db.documents.get(open.doc.id), ...open.doc, status: 'processed', batchId: batch.id, accountId } }], 'Import statement')
     onDone()
-  }, `Imported ${count('new')} new transactions`)
+    if (fresh.some((r) => r.status === 'new' && [UNCAT_IN, UNCAT_OUT].includes(r.txn!.postings[1].accountId))) sortNext()
+  }, `Imported ${count('new') + count('transfer')} new${count('entered') ? `, matched ${count('entered')} typed` : ''}`)
+  if (!accounts.length) return <FirstAccount />
+  const columns = !saved && !detected.confident
   return (
     <>
       <div className="filters">
         <label>Account<select value={accountId} onChange={(e) => setAccount(e.target.value)}><option value="">Choose…</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+      </div>
+      <details open={columns || !!error}><summary>Change how the columns are read</summary>
+      <div className="filters">
         {pick('date', 'Date column')}{pick('description', 'Description column')}{pick('amount', 'Amount column', true)}{pick('moneyOut', 'Money out', true)}{pick('moneyIn', 'Money in', true)}
         <label>Date order<select value={mapping.dateFormat} onChange={(e) => setMapping({ ...mapping, dateFormat: e.target.value as Mapping['dateFormat'] })}><option value="monthDayYear">Month/Day/Year</option><option value="yearMonthDay">Year-Month-Day</option><option value="dayMonthYear">Day/Month/Year</option></select></label>
         <label>Heading lines<input type="number" min={0} max={20} value={mapping.skipLines} onChange={(e) => setMapping({ ...mapping, skipLines: Number(e.target.value) })} /></label>
         <label className="check"><input type="checkbox" checked={mapping.flipSign} onChange={(e) => setMapping({ ...mapping, flipSign: e.target.checked })} />Spending shows as positive</label>
         <label className="check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember these columns</label>
       </div>
-      {!accountId && <p className="muted">Choose the account to preview.{!accounts.length && ' Add an account under Money first.'}</p>}
+      </details>
+      {!accountId && <p className="muted">Choose the account to preview.</p>}
       {saved && <p className="muted">Using the columns you saved for this format.</p>}
       {error && <p className="error">{error}</p>}
       {!!rows.length && <>
@@ -74,13 +97,14 @@ function ImportPanel({ open, onDone }: { open: Open; onDone: () => void }) {
         <Table rows={rows} keyOf={(r) => String(r.line)} page={15} columns={[{ head: 'Line', cell: (r) => r.line }, { head: 'Date', cell: (r) => dateText(r.txn?.date) }, { head: 'Description', cell: (r) => r.txn?.description ?? <span className="bad">{r.error}</span> }, { head: 'Category', cell: (r) => (r.status === 'new' ? <span title={r.why}>{db.accounts.get(r.txn!.postings[1].accountId)?.name}</span> : r.status === 'transfer' ? r.why : r.status === 'entered' ? <>{r.why} <button type="button" className="quiet" onClick={() => setAsNew(new Set([...asNew, r.line]))}>It is a second one</button></> : r.status === 'duplicate' ? 'Skipped' : '') }, { head: 'Amount', num: true, cell: (r) => r.txn && money(r.txn.postings[0].amount, true) }]} />
         <div className="filters"><label>Statement closing balance (optional check)<input inputMode="decimal" value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
           {stated !== null && <p className={stated === balance ? 'good' : 'warn'}>{stated === balance ? '✓ Reconciles exactly' : `● Records would show ${money(balance, true)}; ${money(stated - balance, true)} apart. Check the opening balance or missing statements.`}</p>}</div>
-        <button onClick={commit} disabled={!count('new') && !count('transfer') && !count('entered')}>Import {count('new') + count('transfer') + count('entered')}</button>
+        {overlap && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />{`My balance of ${money(Math.abs(overlap.held), true)} on ${dateText(overlap.opening.date)} already includes the ${overlap.count} line${overlap.count === 1 ? '' : 's'} dated on or before then`}</label>}
+        <button onClick={commit} disabled={!count('new') && !count('transfer') && !count('entered')}>Import {count('new') + count('transfer')} new{count('entered') ? `, match ${count('entered')} typed` : ''}</button>
       </>}
     </>
   )
 }
 
-function Review({ open, onClose }: { open: Open; onClose: () => void }) {
+function Review({ open, onClose, sortNext }: { open: Open; onClose: () => void; sortNext: () => void }) {
   const { db, store, run, say } = useApp()
   const [type, setType] = useState<DocType>(open.doc.type)
   const [fields, setFields] = useState<any>(open.doc.fields)
@@ -113,7 +137,7 @@ function Review({ open, onClose }: { open: Open; onClose: () => void }) {
     <Sheet title={open.doc.name} onClose={onClose}>
       <div className="filters">{select('What is this?', type, (t) => changeType(t as DocType), Object.entries(DOC_TYPES))}</div>
       {open.x.note && <p className="warn">{open.x.note}</p>}
-      {isSheet ? (open.x.kind === 'sheet' || open.x.kind === 'text' ? <ImportPanel open={{ ...open, doc: { ...open.doc, type } }} onDone={onClose} /> : <p className="error">Only CSV and Excel exports can be imported as transactions.</p>) : (
+      {isSheet ? (open.x.kind === 'sheet' || open.x.kind === 'text' ? <ImportPanel open={{ ...open, doc: { ...open.doc, type } }} onDone={onClose} sortNext={sortNext} /> : <p className="error">Only CSV and Excel exports can be imported as transactions.</p>) : (
         <>
           {!!missingFields(type, fields).length && <p className="warn">Could not read: {missingFields(type, fields).map((k) => FIELD_LABELS[k] ?? k).join(', ')}. Type them in from the document.</p>}
           <div className="review">
@@ -142,6 +166,7 @@ export default function Documents() {
   const { db, store, today, canEdit, api, demo, run, say } = useApp()
   const [tab, setTab] = useState('Inbox')
   const [open, setOpen] = useState<Open | null>(null)
+  const [sorting, setSorting] = useState(false)
   const [busy, setBusy] = useState('')
   const [redact, setRedact] = useState(true)
   const [pendingUpload, setPending] = useState<{ file: File; safe: File; url: string; docId: string } | null>(null)
@@ -158,12 +183,14 @@ export default function Documents() {
   async function read(file: File, existing?: Rec): Promise<Rec | null> {
     const hash = await sha(file)
     const same = docs.find((d) => d.hash === hash && d.id !== existing?.id && d.status !== 'reversed')
+    if (same && !existing && ['review', 'failed', 'unsupported'].includes(same.status)) return read(file, same)
     if (same) { say(`${file.name} is a copy of ${same.name}; skipped.`); return null }
     const id = existing?.id ?? uid()
     const base: Rec = { ...existing, id, name: redactText(file.name, terms), hash, addedAt: existing?.addedAt ?? new Date().toISOString(), size: file.size }
     try {
       const x = await extractFile(file, file.name, (s) => setBusy(`${file.name}: ${s}`))
-      const found = classify(x.text, file.name)
+      // A spreadsheet is recognised by what it holds, whatever its name ends with.
+      const found = classify(x.text, x.kind === 'sheet' && !/\.(csv|xlsx)$/i.test(file.name) ? `${file.name}.csv` : file.name)
       held.set(id, { x, file })
       const fields = found.type === 'transactions' || found.type === 'other' ? {} : extract(found.type, x.text)
       const doc = { ...base, type: found.type, evidence: `${found.hits} of ${found.of} markers`, fields: JSON.parse(redactText(JSON.stringify(fields))), status: 'review', error: '', sensitive: findSensitive(x.text).length }
@@ -253,7 +280,7 @@ export default function Documents() {
             {api?.session && <button className="quiet" onClick={scan}>Check Drive Inbox</button>}
             {!!count('pending') && api?.session && <button className="quiet" onClick={processAll}>Read {count('pending')} waiting</button>}
           </div>
-          <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { void ingest([...(e.target.files ?? [])]); e.target.value = '' }} />
+          <input ref={input} type="file" multiple hidden onChange={(e) => { void ingest([...(e.target.files ?? [])]); e.target.value = '' }} />
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void ingest([...(e.target.files ?? [])]); e.target.value = '' }} />
           {api?.session && <label className="check"><input type="checkbox" checked={redact} onChange={(e) => setRedact(e.target.checked)} />Black out private numbers before the copy goes to Drive</label>}
           <p className="muted">{demo ? 'Sample mode: files are read on this device and not uploaded anywhere.' : 'Files are read on this device. A file you drop into Drive yourself is already stored by Google as it is; redact it first.'}</p>
@@ -264,7 +291,7 @@ export default function Documents() {
       {<Card title={tab === 'Inbox' ? 'Needs you' : 'Documents'} aside={<input type="search" placeholder="Search" aria-label="Search documents" value={q} onChange={(e) => setQ(e.target.value)} />}>
         <Table rows={shown} keyOf={(d) => d.id} empty={tab === 'Inbox' ? 'Nothing waiting. Recorded documents are under History.' : 'No documents yet.'}
           columns={[{ head: 'Added', cell: (d) => dateText(String(d.addedAt).slice(0, 10)), sort: (d) => d.addedAt }, { head: 'Name', cell: (d) => d.name, sort: (d) => d.name }, { head: 'Type', cell: (d) => DOC_TYPES[d.type as DocType] }, { head: 'Status', cell: (d) => <span className={['failed', 'unsupported'].includes(d.status) ? 'bad' : ['review', 'waiting', 'pending'].includes(d.status) ? 'warn' : ''}>{d.status}{d.error ? `: ${d.error}` : ''}</span> },
-            { head: '', cell: (d) => canEdit && <span className="row">{!['processed', 'matched', 'reversed', 'duplicate'].includes(d.status) && <button className="quiet" onClick={() => openDoc(d)}>Review</button>}{['processed', 'matched'].includes(d.status) && <button className="quiet" onClick={() => reverse(d)}>Reverse</button>}{d.status === 'reversed' && <button className="quiet" onClick={() => openDoc(d)}>Reprocess</button>}{d.driveId && api?.session && <button className="quiet" onClick={() => run(async () => { const g = await api.call('docs.get', { docId: d.driveId }); const url = URL.createObjectURL(fromBase64(g.base64, g.name, g.mime)); Object.assign(document.createElement('a'), { href: url, download: g.name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000) })}>Original</button>}</span> }]} />
+            { head: '', cell: (d) => canEdit && <span className="row">{!['processed', 'matched', 'reversed', 'duplicate'].includes(d.status) && <button className="quiet" onClick={() => openDoc(d)}>Review</button>}{['review', 'failed', 'unsupported'].includes(d.status) && !d.driveId && <button className="quiet" onClick={() => confirm(`Remove "${d.name}" from the list? Nothing recorded changes.`) && run(() => store.apply([{ c: 'documents', id: d.id, v: null }], 'Remove document'), 'Removed')}>Remove</button>}{['processed', 'matched'].includes(d.status) && <button className="quiet" onClick={() => reverse(d)}>Reverse</button>}{d.status === 'reversed' && <button className="quiet" onClick={() => openDoc(d)}>Reprocess</button>}{d.driveId && api?.session && <button className="quiet" onClick={() => run(async () => { const g = await api.call('docs.get', { docId: d.driveId }); const url = URL.createObjectURL(fromBase64(g.base64, g.name, g.mime)); Object.assign(document.createElement('a'), { href: url, download: g.name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000) })}>Original</button>}</span> }]} />
       </Card>}
       {tab === 'History' && <Fold title="Import history"><Card>
         <Table rows={list(db, 'batches').sort((a, b) => String(b.date).localeCompare(a.date))} keyOf={(b) => b.id} empty="No statement imports yet."
@@ -275,7 +302,8 @@ export default function Documents() {
         {cover.length ? <div className="scroll"><table className="coverage"><thead><tr><th>Account</th>{cover[0].months.map((m) => <th key={m.month} title={monthName(m.month)}>{m.month.slice(5)}</th>)}</tr></thead>
           <tbody>{cover.map((c) => <tr key={c.account.id}><th>{c.account.name}</th>{c.months.map((m) => <td key={m.month} className={m.has ? 'good' : m.expected && m.month < today.slice(0, 7) ? 'bad' : 'muted'}>{m.has ? '✓' : m.expected && m.month < today.slice(0, 7) ? '✗' : '·'}</td>)}</tr>)}</tbody></table></div> : <Empty>Add a bank or card account first.</Empty>}
       </Card></Fold>}
-      {open && <Review open={open} onClose={() => setOpen(null)} />}
+      {open && <Review open={open} onClose={() => setOpen(null)} sortNext={() => setSorting(true)} />}
+      {sorting && <SortSheet onClose={() => setSorting(false)} />}
       {pendingUpload && api && <Sheet title="Check the redacted copy" onClose={() => { URL.revokeObjectURL(pendingUpload.url); setPending(null) }}>
         <p>This is exactly what will be stored in Drive. The original stays on this device.</p>
         {pendingUpload.safe.type.startsWith('image') ? <img className="wideimg" src={pendingUpload.url} alt="Redacted copy" /> : null}

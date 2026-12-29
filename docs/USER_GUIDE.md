@@ -1,9 +1,22 @@
 # User guide
 
-**First use:** Money → Accounts (add accounts and opening balances) → Documents
-(import statements) → Money → Income and bills (jobs; mark weekend or extra jobs
-*Supplemental*) → Plan → Taxes (people, a recent paycheck each, filing status) →
-Money → Budget.
+## First use
+Home shows a setup list; each step opens what it needs.
+
+1. Add each earner's pay.
+2. Add bank and card accounts (Money → Accounts), then **Update balances**. The
+   first balance you give an account is its starting balance.
+3. Add your regular bills.
+4. **Set usual spending**: a rough monthly figure per category.
+5. Add a savings goal.
+
+Then, for sharper figures: import a statement, sort what has no category, choose
+a filing status (Plan → Taxes) and enter rates and payments for debts. Until
+spending is set or two months are imported, figures ahead are marked as early
+estimates. **Hide** puts the list away; Settings brings it back.
+
+If an import has lines dated on or before an account's starting balance, leave
+the box ticked to keep that balance as you stated it.
 
 - **Home:** what you can spend, what needs attention (open an item for the reason
   and evidence; snooze or dismiss), monthly briefing, bills, goals.

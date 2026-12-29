@@ -50,6 +50,7 @@ function SignIn({ api, onSignedIn, onDemo }: { api: Api | null; onSignedIn: () =
         <img src="art/woodland/logo.webp" alt="" />
         <h1>Perspective</h1>
         <p>Your household’s private wealth studio.</p>
+        <p className="muted">Only accounts your household owner has added can sign in. Records are kept in your household’s own Google Drive.</p>
         {api ? <div ref={button} className="google" /> : <p className="muted">Google sign-in is not set up for this copy yet. See the setup guide.</p>}
         {message && <p className="error" role="alert">{message}</p>}
         {SAMPLE && <button className="quiet" onClick={onDemo}>Explore with invented sample data (development only)</button>}
@@ -110,7 +111,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
         <main>
           {analysis.a ? (
             <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { location.hash = `#/${r}` } }}>
-              {role !== 'viewer' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
+              {role !== 'viewer' && page !== 'settings' && page !== 'documents' && page !== 'review' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
               {adding && <QuickAdd onClose={() => setAdding(false)} />}
               {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} onExit={onExit} /> : <Home />}
             </AppProvider>

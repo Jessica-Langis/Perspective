@@ -8,7 +8,7 @@ export const CONFIG = {
 
 const MESSAGES: Record<string, string> = {
   auth_required: 'Your session ended. Sign in again.',
-  not_allowed: 'That Google account is not on the household list.',
+  not_allowed: 'That Google account is not on the household list. Ask your household owner to add this address, then try again.',
   denied: 'Google sign-in could not be verified.',
   forbidden: 'Your role does not allow that.',
   conflict: 'Someone else changed this first. The latest records were loaded; please redo your change.',

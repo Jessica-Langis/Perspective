@@ -6,6 +6,8 @@ import { download, todayText, backupText, whenText } from '../data/format.ts'
 import { exportData, readExport, restoreOps } from '../logic/backup.ts'
 import { THEMES, type Look } from '../ui/themes.ts'
 
+const GUIDES = 'https://github.com/Jessica-Langis/Perspective/blob/main/docs'
+
 export default function Settings({ look, setLook, onExit }: { look: Look; setLook: (l: Look) => void; onExit: () => void }) {
   const { db, store, api, demo, isOwner, canEdit, run, say } = useApp()
   const [pass, setPass] = useState('')
@@ -29,6 +31,9 @@ export default function Settings({ look, setLook, onExit }: { look: Look; setLoo
         columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'Kind', cell: (r) => r.kind }, { head: 'Necessity', cell: (r) => r.necessity || '—' }]}
         fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['expense', 'Spending'], ['income', 'Income']] }, { k: 'necessity', label: 'Necessity', type: 'select', options: [['', 'Not set'], ['essential', 'Essential'], ['discretionary', 'Discretionary']] }, { k: 'closed', label: 'Archived', type: 'check' }]} />
       </Fold>
+      {canEdit && db.settings.get('checklist')?.value?.hidden && <Card title="Setup list">
+        <button className="quiet" onClick={() => run(() => store.apply([{ c: 'settings', id: 'checklist', v: { ...db.settings.get('checklist'), id: 'checklist', value: { hidden: false } } }], 'Show setup list'), 'The setup list is back on Home')}>Show the setup list on Home</button>
+      </Card>}
       <Card title="Look">
         <div className="themes">{THEMES.map((t) => <button key={t.id} aria-pressed={look.theme === t.id} onClick={() => setLook({ ...look, theme: t.id })}><img src={`art/${t.id}/card.webp`} alt="" loading="lazy" /><span>{t.name}</span></button>)}</div>
         <div className="filters"><label>Light or dark<select value={look.mode} onChange={(e) => setLook({ ...look, mode: e.target.value as Look['mode'] })}><option value="auto">Follow this device</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>
@@ -38,7 +43,7 @@ export default function Settings({ look, setLook, onExit }: { look: Look; setLoo
         <div className="filters">
           <label>Passphrase (optional)<input type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} /></label>
           <button onClick={() => run(async () => download(`perspective-${todayText()}${pass ? '.encrypted' : ''}.json`, await exportData(db, pass), 'application/json'), 'Export downloaded')}>Download export</button>
-          {canEdit && <label>Restore from a file<input type="file" accept=".json" onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = '' }} /></label>}
+          {canEdit && <label>Restore from a file<input type="file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = '' }} /></label>}
         </div>
         {restore && <div>
           <p><b>{restore.ops.length}</b> records would change: {Object.entries(restore.counts).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}.</p>
@@ -61,7 +66,11 @@ export default function Settings({ look, setLook, onExit }: { look: Look; setLoo
           <input name="terms" aria-label="Words to black out" defaultValue={db.settings.get('redactTerms')?.value ?? ''} />
         </form>
       </Card>
+      {!demo && <Card title="Household members">
+        <p className="muted">The household owner adds or removes people in the Apps Script project, under Script properties, in USERS. The <a href={`${GUIDES}/GOOGLE_SETUP.md#adding-a-household-member`} target="_blank" rel="noreferrer">setup guide</a> shows how.</p>
+      </Card>}
       <Card title="About">
+        <p><a href={`${GUIDES}/USER_GUIDE.md`} target="_blank" rel="noreferrer">How to use Perspective</a></p>
         <p>Perspective keeps your records in {demo ? 'this browser tab only (sample mode)' : 'your private Google Sheets and Drive'}. It connects to no bank, makes no payments and sends nothing to any other service.</p>
         <p className="muted">Calculations use the engine from Household Financial Intelligence, under the AGPL-3.0 licence. Tax and retirement figures are estimates, not advice.</p>
         <button className="quiet" onClick={() => say('Use your browser menu and choose “Install app” or “Add to Home screen”.')}>Install on this device</button>

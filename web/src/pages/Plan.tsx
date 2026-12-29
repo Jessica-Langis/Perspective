@@ -3,7 +3,7 @@ import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
 import { conditions } from '../logic/home.ts'
 import { Waterfall } from '../ui/monthly.tsx'
 import { useApp, Records, Setting } from '../ui/app.tsx'
-import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, Fold, type Field } from '../ui/kit.tsx'
+import { Card, Table, Tabs, Stat, Empty, LineChart, Sheet, Form, Bars, Fold, typed, type Field } from '../ui/kit.tsx'
 import { money, pct, dateText } from '../data/format.ts'
 import { AffordButton } from '../ui/afford.tsx'
 import { list, uid, setting } from '../data/model.ts'
@@ -24,7 +24,7 @@ function Goals() {
         <Stat label="Interest ahead" value={money(p.chosen.interest)} note={p.minimumsNeverClear ? 'Minimum payments alone would never clear it' : p.chosen.interestSaved ? `${money(p.chosen.interestSaved)} less than minimums only` : ''} />
       </div>
       <Waterfall monthly={p.monthly} />
-      <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} fresh={() => ({ kind: 'sinking', priority: 1, targetDate: '', accountId: '', plannedCostId: '', allocated: 0 })}
+      <Records title="Savings goals and reserves" collection="buckets" rows={list(db, 'buckets')} fresh={() => ({ ...(db.buckets.size ? { kind: 'sinking' } : { kind: 'emergency', name: 'Emergency fund' }), priority: 1, targetDate: '', accountId: '', plannedCostId: '', allocated: 0 })}
         prepare={(v) => { if (!(v.target > 0)) throw new Error('Enter a target above zero.'); return v }}
         columns={[{ head: 'Goal', cell: (r) => r.name }, { head: 'Saved', num: true, cell: (r) => money(r.allocated) }, { head: 'Target', num: true, cell: (r) => money(r.target) },
           { head: 'Finishes', cell: (r) => { const g = p.chosen.goals.find((x: any) => x.name === r.name); return !g ? '—' : <span className={g.onCourse ? '' : 'bad'}>{g.date ? dateText(g.date) : 'not on this plan'}{!g.onCourse && g.requiredPerMonth ? ` · needs ${money(g.requiredPerMonth)}/mo` : ''}</span> } }]}
@@ -39,10 +39,12 @@ function Debts() {
   const { db, a, store, canEdit } = useApp()
   const p = a.plan
   const [open, setOpen] = useState<any>(null)
+  const kind = db.accounts.get(open?.accountId)?.subtype
+  const promo = (v: any) => (typed(v.promoAprBp) ?? 0) > 0
   const openedRev = useRef<number | undefined>(undefined)
-  const terms: Field[] = [{ k: 'aprBp', label: 'Interest rate %', type: 'percent' }, { k: 'minimum', label: 'Required monthly payment', type: 'money' }, { k: 'escrow', label: 'Of which escrow', type: 'money', zero: true }, { k: 'dueDay', label: 'Due day of month', type: 'int' },
-    { k: 'promoAprBp', label: 'Promotional rate %', type: 'percent', zero: true }, { k: 'promoEnds', label: 'Promotion ends', type: 'date', optional: true }, { k: 'deferredInterest', label: 'Deferred interest if not cleared', type: 'check' },
-    { k: 'priority', label: 'Custom priority (0 = follow strategy)', type: 'int', zero: true }, { k: 'excluded', label: 'Pay as required, never faster', type: 'check' }, { k: 'payInFull', label: 'Card cleared every statement', type: 'check' }]
+  const terms: Field[] = [{ k: 'aprBp', label: 'Interest rate %', type: 'percent' }, { k: 'minimum', label: 'Required monthly payment', type: 'money' }, { k: 'escrow', label: 'Of which escrow (tax and insurance)', type: 'money', zero: true, show: () => kind !== 'creditCard' }, { k: 'dueDay', label: 'Due day of month', type: 'int' },
+    { k: 'promoAprBp', label: 'Promotional rate %', type: 'percent', zero: true }, { k: 'promoEnds', label: 'Promotion ends', type: 'date', optional: true, show: promo }, { k: 'deferredInterest', label: 'Deferred interest if not cleared', type: 'check', show: promo },
+    { k: 'priority', label: 'Custom priority (0 = follow strategy)', type: 'int', zero: true }, { k: 'excluded', label: 'Pay as required, never faster', type: 'check' }, { k: 'payInFull', label: 'Card cleared every statement', type: 'check', show: () => kind !== 'loan' }]
   return (
     <>
       <Card title="Debts">
@@ -113,7 +115,7 @@ function PayTax() {
         {provisional
           ? <Stat label={provisional.estimate < 0 ? 'Refund, provisional' : 'Still to pay, provisional'} value={money(Math.abs(provisional.estimate))} note={provisional.note} tone="warn" />
           : <Stat label={t.balance !== null && t.balance < 0 ? 'Projected refund' : 'Projected still to pay'} value={t.balance === null ? 'Unknown' : money(Math.abs(t.balance))} />}
-        <Stat label="Extra per paycheck for safe harbor" value={t.extraForSafeHarbor === null ? '—' : money(t.extraForSafeHarbor)} />
+        <Stat label="Extra per paycheck to avoid a tax penalty" value={t.extraForSafeHarbor === null ? '—' : money(t.extraForSafeHarbor)} />
         <Stat label="Tax reserve" value={money(a.plan.taxReserve)} note={a.taxReserve.totalGap > 0 ? `${money(a.taxReserve.totalGap)} short; save ${money(a.taxReserve.requiredPerPaycheck)} a paycheck` : 'covers what is entered'} tone={a.taxReserve.totalGap > 0 ? 'warn' : undefined} />
       </div>
       {!!t.withheldBecause.length && <Card title="Why some figures are withheld"><ul>{t.withheldBecause.map((r: string) => <li key={r}>{r}</li>)}</ul></Card>}
@@ -147,7 +149,7 @@ function PayTax() {
         columns={[{ head: 'Date', cell: (r) => dateText(r.payDate), sort: (r) => r.payDate }, { head: 'Job', cell: (r) => db.jobs.get(r.jobId)?.employer }, { head: 'Kind', cell: (r) => r.kind }, { head: 'Gross', num: true, cell: (r) => money(r.gross, true) }, { head: 'Net', num: true, cell: (r) => money(r.net, true) }]}
         fields={[{ k: 'jobId', label: 'Job', type: 'select', options: jobs }, { k: 'payDate', label: 'Pay date', type: 'date' }, { k: 'kind', label: 'Kind', type: 'select', options: [['regular', 'Regular'], ['bonus', 'Bonus'], ['summary', 'Year-to-date totals']] }, ...amounts]} />
       </Fold>
-      <Fold title="Filing, tax profile and amounts due">
+      <Fold title="Filing, tax profile and amounts due" open={(db.settings.get('preferences')?.value?.filing ?? 'unset') === 'unset'}>
       <div className="grid">
         <Setting title="Filing and reserve" id="preferences" defaults={{ filing: 'unset', warnPercent: 90, taxReserve: 0, plannedPerPaycheck: 0 }}
           fields={[{ k: 'filing', label: 'Filing status', type: 'select', options: [['unset', 'Not set'], ['joint', 'Married, joint'], ['single', 'Single'], ['separate', 'Married, separate'], ['head', 'Head of household']] }, { k: 'taxReserve', label: 'Money in the tax reserve now', type: 'money', zero: true }, { k: 'plannedPerPaycheck', label: 'Planned saving per paycheck', type: 'money', zero: true }, { k: 'warnPercent', label: 'Warn at % of a limit', type: 'int' }]} />

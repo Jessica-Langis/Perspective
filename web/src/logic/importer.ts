@@ -1,7 +1,7 @@
 // Statement import: column detection, categories, duplicates, transfers, rollback.
 import { engine } from '../engine.ts'
 import { list, uid, OPENING, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
-import { dayGap } from '../data/format.ts'
+import { addDays, dayGap } from '../data/format.ts'
 import { categorySide, moneySide, suggest, applyRule } from './rules.ts'
 
 export type Mapping = {
@@ -87,7 +87,18 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
   })
 }
 
-export function importOps(db: DB, accountId: string, fileName: string, rows: PreviewRow[], header: string, mapping: Mapping, today: string): Op[] {
+/** Rows being added that are dated on or before the account's opening balance. */
+export function openingOverlap(db: DB, accountId: string, rows: PreviewRow[]) {
+  const opening = db.txns.get(`open-${accountId}`) as Txn | undefined
+  if (!opening || opening.voided) return null
+  const older = rows.filter((r) => (r.status === 'new' || r.status === 'transfer') && r.txn!.date <= opening.date)
+  if (!older.length) return null
+  const held = opening.postings.find((p) => p.accountId === accountId)!.amount
+  return { opening, count: older.length, held, amount: held - older.reduce((n, r) => n + r.txn!.postings[0].amount, 0), date: addDays(older.map((r) => r.txn!.date).sort()[0], -1) }
+}
+
+/** `keepBalance` moves the opening entry back so the balance on its old date stays what was stated. */
+export function importOps(db: DB, accountId: string, fileName: string, rows: PreviewRow[], header: string, mapping: Mapping, today: string, keepBalance = false): Op[] {
   const batchId = uid()
   const ops: Op[] = []
   const merged: { id: string; before: Txn }[] = []
@@ -110,6 +121,12 @@ export function importOps(db: DB, accountId: string, fileName: string, rows: Pre
     }
   }
   if (!ops.length) return []
+  const overlap = keepBalance ? openingOverlap(db, accountId, rows) : null
+  if (overlap) {
+    const { opening, amount, date } = overlap
+    merged.push({ id: opening.id, before: opening })
+    ops.push({ c: 'txns', id: opening.id, v: amount ? { ...opening, date, postings: [{ accountId, amount }, { accountId: OPENING, amount: -amount }] } : null })
+  }
   const dates = rows.flatMap((r) => (r.txn ? [r.txn.date] : [])).sort()
   ops.push({ c: 'batches', id: batchId, v: { id: batchId, date: today, accountId, fileName, added, merged, from: dates[0], to: dates.at(-1),
     duplicates: rows.filter((r) => r.status === 'duplicate').length, rejected: rows.filter((r) => r.status === 'error').length, reversed: false } })
@@ -126,7 +143,7 @@ export function reverseOps(db: DB, batchId: string): Op[] {
   if (!batch || batch.reversed) return []
   return [
     ...(list(db, 'txns') as Txn[]).filter((t) => t.batchId === batchId).map((t): Op => ({ c: 'txns', id: t.id, v: null })),
-    ...(batch.merged as { id: string; before: Txn }[]).filter((m) => db.txns.has(m.id)).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
+    ...(batch.merged as { id: string; before: Txn }[]).filter((m) => db.txns.has(m.id) || m.id.startsWith('open-')).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
     { c: 'batches', id: batchId, v: { ...batch, reversed: true } },
   ]
 }

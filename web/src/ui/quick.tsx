@@ -24,6 +24,12 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
       again ? setQ({ ...blank, date: q.date }) : onClose()
     } catch (e: any) { setError(e.message) } finally { setBusy(false) }
   }
+  if (!list(db, 'accounts').some((x) => ['asset', 'liability'].includes(x.kind) && !x.closed)) return (
+    <Sheet title="Quick add" onClose={onClose}>
+      <p>Add a bank or card account first, so there is somewhere to put the money.</p>
+      <div className="row"><button onClick={() => { location.hash = '#/money?tab=Accounts'; onClose() }}>Go to Accounts</button></div>
+    </Sheet>
+  )
   return (
     <Sheet title="Quick add" onClose={onClose}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void save(false) }}>

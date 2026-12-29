@@ -3,7 +3,6 @@ import { docxToText, xlsxToCsv } from './files.ts'
 import { sensitiveBoxes, type Line } from './redact.ts'
 
 export type Extracted = { text: string; kind: 'sheet' | 'text' | 'image'; pages: HTMLCanvasElement[]; lines: Line[][]; note: string }
-export const ACCEPT = '.csv,.txt,.xlsx,.docx,.pdf,.jpg,.jpeg,.png,.webp,.xls,.doc,.heic'
 const MAX_PAGES = 12
 
 async function ocrWorker() {
@@ -77,7 +76,8 @@ async function pdf(bytes: Uint8Array, progress: (s: string) => void): Promise<Ex
 
 export async function extractFile(file: Blob, name: string, progress: (s: string) => void = () => {}): Promise<Extracted> {
   if (file.size > 10 * 1024 * 1024) throw new Error('The file is larger than 10 MB')
-  const ext = name.toLowerCase().split('.').pop() ?? ''
+  // Some phones hand over a CSV under a name without the ending.
+  const ext = /csv|comma-separated/.test(file.type) ? 'csv' : name.toLowerCase().split('.').pop() ?? ''
   const bytes = new Uint8Array(await file.arrayBuffer())
   const base = { pages: [], lines: [], note: '' }
   if (ext === 'csv' || ext === 'txt') return { ...base, text: new TextDecoder().decode(bytes), kind: ext === 'csv' ? 'sheet' : 'text' }

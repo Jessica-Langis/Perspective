@@ -30,6 +30,15 @@ items only. Note that the new script can access all files in that account's Driv
 
 Keep the address list only in Script properties, never in the repository.
 
+## Adding a household member
+1. Google Cloud console → OAuth consent screen → Test users: add their address.
+2. script.google.com → Perspective → Project settings → Script properties →
+   `USERS`: add `,address:editor` (or `viewer`), then save.
+3. Send them the app's address. They sign in with that Google account.
+
+To remove someone, delete their entry from `USERS`. Never put addresses in the
+repository.
+
 ## Changing the script later
 Save, then Deploy → Manage deployments → pencil → Version: **New version**. The
 address stays the same. Saving alone does not update the live app.

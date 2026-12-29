@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { money } from '../data/format.ts'
-import { balanceItems, balanceOps, ledgerOn, TOLERANCE, type Entry, type Item } from '../logic/balances.ts'
+import { balanceItems, balanceOps, ledgerOn, unstarted, TOLERANCE, type Entry, type Item } from '../logic/balances.ts'
 import { openingBalance } from '../logic/pay.ts'
 import { useApp } from './app.tsx'
 import { Sheet, fromText, typed } from './kit.tsx'
@@ -26,6 +26,7 @@ export function UpdateBalances({ onClose }: { onClose: () => void }) {
   const compare = (i: Item) => {
     const n = typed(rows[i.id]?.amount, 100)
     if (i.kind === 'value' || n === null || !date) return null
+    if (unstarted(db, i.id)) return <small className="good">This becomes the starting balance.</small>
     const difference = openingBalance(i.owed ? 'liability' : 'asset', n, rows[i.id].overdrawn) - ledgerOn(db, i.id, date)
     if (Math.abs(difference) <= TOLERANCE) return <small className="good">✓ Matches your records</small>
     return <>

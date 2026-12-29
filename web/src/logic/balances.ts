@@ -22,6 +22,12 @@ export const ledgerOn = (db: DB, accountId: string, date: string) => (list(db, '
   .filter((t) => !t.voided && t.date <= date)
   .reduce((n, t) => n + t.postings.reduce((m, p) => m + (p.accountId === accountId ? p.amount : 0), 0), 0)
 
+/** Nothing is recorded in this account yet, so there is nothing to compare a balance with. */
+export const unstarted = (db: DB, accountId: string) => !(list(db, 'txns') as Txn[]).some((t) => !t.voided && t.postings.some((p) => p.accountId === accountId))
+
+const startOps = (accountId: string, amount: number, date: string): Op[] => !amount ? []
+  : [{ c: 'txns', id: `open-${accountId}`, v: { id: `open-${accountId}`, date, description: 'Opening balance', postings: [{ accountId, amount }, { accountId: OPENING, amount: -amount }] } }]
+
 const checks = (db: DB): Record<string, { date: string; balance: number }> => db.settings.get(CHECKS)?.value ?? {}
 
 export function balanceOps(db: DB, entries: Entry[], date: string) {
@@ -38,6 +44,12 @@ export function balanceOps(db: DB, entries: Entry[], date: string) {
       continue
     }
     const balance = openingBalance(item.owed ? 'liability' : 'asset', e.amount, e.overdrawn)
+    if (unstarted(db, e.id)) {
+      ops.push(...startOps(e.id, balance, date))
+      checked[e.id] = { date, balance }
+      results.push({ id: e.id, name: item.name, difference: 0 })
+      continue
+    }
     const difference = balance - ledgerOn(db, e.id, date)
     results.push({ id: e.id, name: item.name, difference })
     checked[e.id] = { date, balance }

@@ -4,6 +4,17 @@ import type { DB } from '../data/model.ts'
 import { facts } from './analytics.ts'
 import { merchantKey } from './rules.ts'
 
+/** Something has been entered that a net worth can be made of. */
+export const hasWealth = (db: DB) => db.txns.size > 0 || db.valuations.size > 0
+
+/** Spending is declared as targets, or two full months of it are on record. Before that, figures ahead are guesses. */
+export function settled(db: DB, today: string) {
+  if (db.targets.size) return true
+  const now = today.slice(0, 7)
+  const months = new Set(facts(db, merchantKey).filter((r) => r.flow === 'Spending' && r.month < now).map((r) => r.month))
+  return months.size >= 2
+}
+
 /** The biggest category changes between the last two full months. */
 export function spendingChanges(db: DB, today: string) {
   const month = addMonths(today.slice(0, 7), -1), prior = addMonths(month, -1)

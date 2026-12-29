@@ -11,10 +11,10 @@ const done = (db: DB): { weekly?: string; monthly?: string } => db.settings.get(
 export const lastReview = (db: DB) => [done(db).weekly, done(db).monthly].filter(Boolean).sort().at(-1) ?? null
 
 export function reviewDue(db: DB, today: string): Kind | null {
-  if (!db.txns.size) return null
-  if (done(db).monthly?.slice(0, 7) !== today.slice(0, 7)) return 'monthly'
-  const last = lastReview(db)
-  return !last || addDays(last, 7) <= today ? 'weekly' : null
+  const first = live(db).at(-1)?.date
+  if (!first) return null
+  if (done(db).monthly?.slice(0, 7) !== today.slice(0, 7) && first.slice(0, 7) < today.slice(0, 7)) return 'monthly'
+  return addDays(lastReview(db) ?? first, 7) <= today ? 'weekly' : null
 }
 
 export const finishOps = (db: DB, kind: Kind, today: string): Op[] =>

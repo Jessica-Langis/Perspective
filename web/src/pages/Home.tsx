@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useApp } from '../ui/app.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
-import { coverage, conditions, spendingChanges } from '../logic/home.ts'
+import { coverage, conditions, spendingChanges, hasWealth, settled } from '../logic/home.ts'
+import { addMonths } from '../data/format.ts'
 import { reviewDue } from '../logic/review.ts'
 import { Checklist } from '../ui/setup.tsx'
 import { Card, Empty, Bars } from '../ui/kit.tsx'
@@ -61,6 +62,9 @@ export default function Home() {
   const spent = useMemo(() => spendingChanges(db, today), [db, today])
   const safe = a.cash.safe, cover = coverage(a), totals = a.wealth.totals
   const checks = conditions(a, money)
+  const known = hasWealth(db), sure = settled(db, today)
+  const lastMonth = addMonths(today.slice(0, 7), -1)
+  const briefed = [...db.txns.values()].some((t) => String(t.date).startsWith(lastMonth) && !t.postings.some((p: any) => p.accountId === 'opening-balances'))
   const toDo = checks.filter(([, ok]) => ok !== true).length
   const last = a.wealth.history.at(-2)
   const stale = a.wealth.lines.filter((l: any) => l.stale)
@@ -75,17 +79,17 @@ export default function Home() {
     <>
       <Checklist />
       <div className="tiles">
-        <Tile label={`Available until ${safe.until ? dateText(safe.until) : 'next pay'}`} value={a.cash.everydayKnown ? money(safe.amount) : 'Unknown'} tone={a.cash.everydayKnown && safe.amount < 0 ? 'bad' : undefined} note={a.cash.everydayKnown ? 'after bills, reserves and floor' : 'import transactions or set targets'}>
+        <Tile label={`Available until ${safe.until ? dateText(safe.until) : 'next pay'}`} value={a.cash.everydayKnown ? money(safe.amount) : 'Unknown'} tone={a.cash.everydayKnown && safe.amount < 0 ? 'bad' : undefined} note={a.cash.everydayKnown ? !sure ? 'early estimate: set usual spending' : 'after bills, reserves and floor' : 'import transactions or set targets'}>
           <Parts rows={[['Cash and checking', money(safe.cash)], ...safe.obligations.map((o: any): [string, string] => [`${o.label}, ${dateText(o.dueDate)}`, money(-o.amount)]), ['Reserved', money(-safe.reserved)], ['Cash floor', money(-safe.floor)], ['Everyday spending until then', safe.everyday === null ? 'Unknown' : money(-safe.everyday)]]} />
           <button className="quiet" onClick={() => go('money?tab=Income and bills')}>Bills and forecast</button>
         </Tile>
-        <Tile label="Regular pay" value={cover ? pct(cover.bp) : 'Unknown'} tone={cover ? (cover.bp >= 10000 ? 'good' : 'warn') : undefined}
-          note={cover === null ? 'needs pay and spending' : `${cover.bp >= 10000 ? 'covers the month' : 'falls short'}${toDo ? ` · ${toDo} to do` : ' · extra work optional'}`}>
+        <Tile label="Regular pay" value={cover ? pct(cover.bp) : 'Unknown'} tone={cover && sure ? (cover.bp >= 10000 ? 'good' : 'warn') : undefined}
+          note={cover === null ? 'needs pay and spending' : !sure ? 'early estimate: set usual spending' : `${cover.bp >= 10000 ? 'covers the month' : 'falls short'}${toDo ? ` · ${toDo} to do` : ' · extra work optional'}`}>
           {cover && <Parts rows={[['Regular take-home a month', money(cover.baseline)], ['Spending, debt payments and tax', money(cover.required)]]} />}
           <ul className="lines">{checks.map(([name, ok, note]) => <li key={name}><span>{ok === null ? '? ' : ok ? '✓ ' : '✗ '}{name}<br /><small>{note}</small></span></li>)}</ul>
           <button className="quiet" onClick={() => go('plan')}>Test stepping back</button>
         </Tile>
-        <Tile label="Net worth" value={money(totals.net)} note={[last ? `${totals.net >= last.net ? '▲' : '▼'} ${money(Math.abs(totals.net - last.net))} since ${dateText(last.date)}` : `debts ${money(totals.debts)}`, stale.length ? `${stale.length} old` : ''].filter(Boolean).join(' · ')}>
+        <Tile label="Net worth" value={known ? money(totals.net) : 'Unknown'} note={!known ? 'enter your balances' : [last ? `${totals.net >= last.net ? '▲' : '▼'} ${money(Math.abs(totals.net - last.net))} since ${dateText(last.date)}` : `debts ${money(totals.debts)}`, stale.length ? `${stale.length} old` : ''].filter(Boolean).join(' · ')}>
           <Parts rows={[['Liquid', money(totals.liquid)], ['Retirement', money(totals.retirement)], ['Property and other', money(totals.property)], ['Debts', money(-totals.debts)]]} />
           {!!stale.length && <p className="warn">Old values: {stale.map((l: any) => l.name).join(', ')}.</p>}
           <div className="row"><BalancesButton /><button className="quiet" onClick={() => go('wealth')}>Every item</button></div>
@@ -107,18 +111,19 @@ export default function Home() {
         </Card>
         <Card title="Ahead" aside={<><AffordButton /><button className="quiet" onClick={() => go('plan')}>Plan</button></>}>
           {!!dates.length && <Parts rows={dates.slice(0, 4).map(([name, date]): [string, string] => [name, dateText(date)])} />}
-          {!!horizons.length && <table className="compare">
+          {!sure && !!horizons.length && <p className="muted">Set what you usually spend, or import two months, to see savings and debt ahead.</p>}
+          {sure && !!horizons.length && <table className="compare">
             <thead><tr><th>In</th><th className="num">Savings</th><th className="num">Debt</th><th className="num">Net worth</th></tr></thead>
             <tbody>{horizons.map((h: any) => <tr key={h.months}><th>{h.months} mo</th><td className="num">{money(h.savings)}</td><td className="num">{money(h.debt)}</td><td className="num">{money(h.netWorth)}</td></tr>)}</tbody>
           </table>}
           {!horizons.length && !dates.length && <Empty>Add pay, spending and goals to see what is ahead.</Empty>}
-          {!!horizons.length && <p className="muted">On the current plan and your own assumptions; not a promise.</p>}
+          {sure && !!horizons.length && <p className="muted">On the current plan and your own assumptions; not a promise.</p>}
         </Card>
         <Card title="Goals" aside={<button className="quiet" onClick={() => go('plan?tab=Goals and debt')}>Edit</button>}>
           <Bars items={goals.map((g: any) => ({ key: g.name, value: g.allocated, mark: g.target }))} format={(v) => money(v)} />
           {!goals.length && <Empty>No savings goals yet.</Empty>}
         </Card>
-        <Card title={brief.title}><details><summary>Read the briefing</summary><div className="prose">{brief.lines.map((l) => <p key={l}>{friendlyDates(l, today)}</p>)}</div></details></Card>
+        {briefed && <Card title={brief.title}><details><summary>Read the briefing</summary><div className="prose">{brief.lines.map((l) => <p key={l}>{friendlyDates(l, today)}</p>)}</div></details></Card>}
       </div>
     </>
   )

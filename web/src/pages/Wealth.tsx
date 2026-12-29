@@ -3,14 +3,17 @@ import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Card, Table, Tabs, Stat, Empty, LineChart, Form, Bars, Fold, type Field } from '../ui/kit.tsx'
 import { money, pct, dateText } from '../data/format.ts'
 import { list, toWorld } from '../data/model.ts'
+import { hasWealth } from '../logic/home.ts'
 
 function NetWorth() {
   const { db, a } = useApp()
   const w = a.wealth
+  const known = hasWealth(db)
+  const total = (c: number) => (known ? money(c) : 'Unknown')
   const targets: [string, string][] = [...list(db, 'assets').map((x): [string, string] => [x.id, x.name]), ...list(db, 'accounts').filter((x) => ['retirement', 'investment'].includes(x.subtype)).map((x): [string, string] => [x.id, x.name])]
   return (
     <>
-      <div className="stats"><Stat label="Net worth" value={money(w.totals.net)} /><Stat label="Liquid" value={money(w.totals.liquid)} /><Stat label="Retirement" value={money(w.totals.retirement)} /><Stat label="Property and other" value={money(w.totals.property)} /><Stat label="Debts" value={money(w.totals.debts)} /></div>
+      <div className="stats"><Stat label="Net worth" value={total(w.totals.net)} /><Stat label="Liquid" value={total(w.totals.liquid)} /><Stat label="Retirement" value={money(w.totals.retirement)} /><Stat label="Property and other" value={money(w.totals.property)} /><Stat label="Debts" value={money(w.totals.debts)} /></div>
       <Card title="Over time"><LineChart series={[{ name: 'Net worth', points: w.history.map((h: any) => h.net) }, { name: 'Debts', points: w.history.map((h: any) => h.debts) }]} labels={[w.history[0]?.date, w.history.at(-1)?.date]} /></Card>
       <Card title="What you own and owe">
         <Table rows={w.lines} keyOf={(l: any) => l.id} columns={[{ head: 'Name', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Group', cell: (l: any) => l.group }, { head: 'As of', cell: (l: any) => <>{dateText(l.asOf)}{l.stale && <span className="warn"> ● old value</span>}</> }, { head: 'Value', num: true, cell: (l: any) => money(l.value), sort: (l: any) => l.value }]} />

@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import { MonthlyPreview } from '../ui/pay.tsx'
 import { Waterfall } from '../ui/monthly.tsx'
 import { Jobs } from '../ui/calculator.tsx'
+import { SpendingButton } from '../ui/spending.tsx'
+import { BillButton, billFields, EVERY } from '../ui/bills.tsx'
 import { BalancesButton } from '../ui/balances.tsx'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
@@ -11,6 +13,7 @@ import { Rules } from './Documents.tsx'
 import { list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
 import { categorySide, moneySide, merchantKey, preview, historyOps, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
+import { settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
 const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
@@ -166,7 +169,7 @@ function Accounts() {
         prepare={(v) => ({ ...v, kind: v.subtype === 'creditCard' || v.subtype === 'loan' ? 'liability' : 'asset' })}
         columns={[{ head: 'Name', cell: (r) => <>{r.name}{r.closed && <span className="muted"> (archived)</span>}</>, sort: (r) => r.name }, { head: 'Type', cell: (r) => types.find((t) => t[0] === r.subtype)?.[1] ?? r.subtype },
           { head: 'Balance', num: true, cell: (r) => money(a.balances[r.id], true), sort: (r) => a.balances[r.id] }]}
-        fields={[{ k: 'name', label: 'Nickname', hint: 'Do not enter account numbers' }, { k: 'subtype', label: 'Type', type: 'select', options: types }, { k: 'closed', label: 'Archived', type: 'check' }]} />
+        fields={(r) => [{ k: 'name', label: 'Nickname', hint: 'Do not enter account numbers' }, { k: 'subtype', label: 'Type', type: 'select', options: types }, ...(store.db.accounts.has(r.id) ? [{ k: 'closed', label: 'Archived', type: 'check' as const }] : [])]} />
       <Card title="Opening balance">
         <p className="muted">Enter 0 to remove one. Enter what an account held on a date before your first import. For a card or loan, enter what you owe; no minus sign is needed.</p>
         <Form key={store.version} fields={[{ k: 'accountId', label: 'Account', type: 'select', options: rows.map((r): [string, string] => [r.id, r.name]) }, { k: 'date', label: 'As of', type: 'date' }, { k: 'amount', label: 'Balance or amount owed', type: 'money' }, { k: 'overdrawn', label: 'Overdrawn (below zero)', type: 'check', show: (v) => db.accounts.get(v.accountId)?.kind === 'asset' }]} value={{ date: today }} submit="Set opening balance"
@@ -190,14 +193,14 @@ function BudgetTab() {
     <>
       <div className="filters"><button className="quiet" onClick={() => setMonth(addMonths(month, -1))} aria-label="Previous month">‹</button><h3>{monthName(month)}</h3><button className="quiet" onClick={() => setMonth(addMonths(month, 1))} aria-label="Next month">›</button></div>
       <div className="stats">
-        <Stat label="Baseline take-home" value={money(b.baseline)} note="Supplemental pay is not counted" />
+        <Stat label="Regular take-home" value={money(b.baseline)} note="A month, without extra jobs" />
         <Stat label="Spent" value={money(b.actualTotal)} note={`Targets ${money(b.targetTotal)}`} />
         <Stat label="Set aside for irregular costs" value={money(b.setAside)} note="each month" />
         <Stat label="Left from regular pay" value={money(a.plan.monthly?.left ?? null)} note="a month, as things stand now" tone={a.plan.monthly && a.plan.monthly.left < 0 ? 'bad' : undefined} />
       </div>
       <Waterfall monthly={a.plan.monthly} />
-      <Card title="Budget by category">
-        <Table rows={b.lines} keyOf={(l: any) => l.categoryId} onRow={canEdit ? (l: any) => { openedRev.current = db.targets.get(`${l.categoryId}|${month}`)?._rev; setEditing(l) } : undefined}
+      <Card title="Budget by category" aside={<SpendingButton />}>
+        <Table empty="No targets yet. Set what you usually spend." rows={b.lines} keyOf={(l: any) => l.categoryId} onRow={canEdit ? (l: any) => { openedRev.current = db.targets.get(`${l.categoryId}|${month}`)?._rev; setEditing(l) } : undefined}
           columns={[{ head: 'Category', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Target', num: true, cell: (l: any) => (l.target ? money(l.target) : '—'), sort: (l: any) => l.target },
             { head: 'Spent', num: true, cell: (l: any) => money(l.actual), sort: (l: any) => l.actual }, { head: 'Projected', num: true, hide: true, cell: (l: any) => money(l.projected) },
             { head: 'Usual', num: true, hide: true, cell: (l: any) => (l.average === null ? '—' : money(l.average)) },
@@ -214,7 +217,7 @@ function BudgetTab() {
           columns={[{ head: 'Name', cell: (r) => r.label }, { head: 'Due', cell: (r) => dateText(r.dueDate), sort: (r) => r.dueDate }, { head: 'Amount', num: true, cell: (r) => money(r.amount) }]}
           fields={[{ k: 'label', label: 'Name' }, { k: 'amount', label: 'Amount', type: 'money' }, { k: 'dueDate', label: 'Due', type: 'date' }, { k: 'categoryId', label: 'Category', type: 'select', options: [['', 'None'], ...options(db, ['expense'])] }, { k: 'yearly', label: 'Every year', type: 'check' }]} />
         <Setting title="Budget settings" id="budgetSettings" fields={[{ k: 'floor', label: 'Keep at least this much in checking', type: 'money', zero: true }, { k: 'otherReserved', label: 'Other money set aside', type: 'money', zero: true }, { k: 'ceiling', label: 'Optional monthly spending ceiling', type: 'money', optional: true }, { k: 'startMonth', label: 'Count carryover from', type: 'month', optional: true }]} />
-        <Records title="Baseline take-home (your own figure)" collection="baselines" rows={list(db, 'baselines')} fresh={() => ({ fromMonth: today.slice(0, 7), per: 'biweekly' })}
+        <Records title="Regular take-home (your own figure)" collection="baselines" rows={list(db, 'baselines')} fresh={() => ({ fromMonth: today.slice(0, 7), per: 'biweekly' })}
           preview={(text) => <MonthlyPreview text={text} />}
           prepare={(v) => { if (!(v.payAmount > 0)) throw new Error('Enter the take-home amount.'); return { ...v, id: v.fromMonth, amount: monthlyFrom(v.payAmount, v.per) } }}
           empty="Worked out from paychecks of jobs not marked supplemental." columns={[{ head: 'From', cell: (r) => dateText(r.fromMonth) }, { head: 'Monthly', num: true, cell: (r) => money(r.amount) }]}
@@ -229,11 +232,9 @@ function BudgetTab() {
 }
 
 function Bills() {
-  const { db, a, store, canEdit, run } = useApp()
+  const { db, a, store, canEdit, run, today } = useApp()
   const cash = a.cash
   const careful = cash.scenarios.find((s: any) => s.mode === 'conservative')
-  const kinds: [string, string][] = [['bill', 'Bill'], ['income', 'Income'], ['payment', 'Card or loan payment']]
-  const every: [string, string][] = [['month', 'Monthly'], ['week', 'Weekly'], ['twoWeeks', 'Every two weeks'], ['twiceMonth', 'Twice a month'], ['quarter', 'Quarterly'], ['halfYear', 'Twice a year'], ['year', 'Yearly'], ['once', 'Once']]
   const known = new Set(list(db, 'schedules').map((s) => merchantKey(s.name)))
   const found = a.recurring.filter((r: any) => !known.has(merchantKey(r.name)))
   const takeHome: number | null = a.budget.baseline
@@ -245,12 +246,14 @@ function Bills() {
         <Stat label="Left from regular pay" value={money(a.plan.monthly?.left ?? null)} note="after bills, debts, spending and tax" tone={a.plan.monthly && a.plan.monthly.left < 0 ? 'bad' : undefined} />
       </div>
       <Waterfall monthly={a.plan.monthly} />
+      <div className="row"><BillButton /></div>
       {cash.duplicates.map((d: any) => (
         <p key={d.scheduleId} className="warn" role="status">“{d.name}” looks like your pay from {d.employer}, which the job already brings in, so it is counted once.{' '}
           {canEdit && <button className="quiet" onClick={() => run(() => store.apply([{ c: 'schedules', id: d.scheduleId, v: { ...db.schedules.get(d.scheduleId)!, separate: true } }], 'Count as separate income'), 'Now counted as well')}>It is separate income</button>}</p>))}
       <Card title="Balance ahead">
+        {!settled(db, today) && <p className="warn">Early estimate: everyday spending is not recorded yet, so these balances are likely too high.</p>}
         {careful ? <><LineChart series={cash.scenarios.map((s: any) => ({ name: s.mode === 'conservative' ? 'Cautious' : s.mode === 'planned' ? 'Budgeted' : 'Usual', points: s.points.map((p: any) => p.balance) }))} labels={[careful.points[0]?.date, careful.points.at(-1)?.date]} />
-          <p>{careful.belowZero ? <span className="bad">▲ Cautious forecast goes below zero on {dateText(careful.belowZero)}.</span> : careful.belowFloor ? <span className="warn">● Dips below your floor on {dateText(careful.belowFloor)}.</span> : <span className="good">✓ Stays above your floor. Lowest: {money(careful.lowest.balance)} on {dateText(careful.lowest.date)}.</span>}</p></> : <Empty>Add a checking account to forecast.</Empty>}
+          <p>{careful.belowZero ? <span className="bad">▲ Cautious forecast goes below zero on {dateText(careful.belowZero)}.</span> : careful.belowFloor ? <span className="warn">● Dips below what you keep in checking on {dateText(careful.belowFloor)}.</span> : <span className="good">✓ Stays above what you keep in checking. Lowest: {money(careful.lowest.balance)} on {dateText(careful.lowest.date)}.</span>}</p></> : <Empty>Add a checking account to forecast.</Empty>}
         {cash.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
       </Card>
       <Card title="Coming up">
@@ -258,12 +261,10 @@ function Bills() {
           columns={[{ head: 'Date', cell: (e: any) => dateText(e.date) }, { head: 'What', cell: (e: any) => <>{e.label}{e.overdue && <em className="bad"> overdue</em>}{(!e.confirmed || (e.kind === 'pay' && e.estimated)) && <span className="muted"> (estimate)</span>}</> }, { head: 'Amount', num: true, cell: (e: any) => <span className={e.amount > 0 ? 'good' : ''}>{money(e.amount, true)}</span> },
             { head: '', cell: (e: any) => canEdit && e.scheduleId ? <button className="quiet" onClick={() => run(() => store.apply([{ c: 'done', id: safeId(`${e.scheduleId}|${e.dueDate}`), v: { id: safeId(`${e.scheduleId}|${e.dueDate}`), scheduleId: e.scheduleId, dueDate: e.dueDate } }], 'Mark dealt with'), 'Marked as dealt with')}>Done</button> : null }]} />
       </Card>
-      <Fold title="Scheduled bills and income">
+      <Fold title="Scheduled bills and income" open={!list(db, 'schedules').length}>
       <Records title="Scheduled bills and income" collection="schedules" rows={list(db, 'schedules')} fresh={() => ({ kind: 'bill', every: 'month', confirmed: true, bills: [] })}
-        columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'How often', cell: (r) => every.find((x) => x[0] === r.every)?.[1] }, { head: 'Amount', num: true, cell: (r) => money(r.amount), sort: (r) => r.amount }]}
-        fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: kinds }, { k: 'every', label: 'How often', type: 'select', options: every }, { k: 'amount', label: 'Usual amount', type: 'money', hint: 'For a card payment, 0 means the whole balance' }, { k: 'firstDate', label: 'A due date', type: 'date' },
-          { k: 'accountId', label: 'Paid from', type: 'select', options: [['', 'Main account'], ...options(db, ['asset'])] }, { k: 'categoryId', label: 'Category', type: 'select', options: [['', 'None'], ...options(db, ['expense'])] },
-          { k: 'liabilityId', label: 'Card or loan it pays', type: 'select', options: [['', 'None'], ...options(db, ['liability'])], show: (v) => v.kind === 'payment' }, { k: 'variable', label: 'Amount varies', type: 'check' }, { k: 'highAmount', label: 'Highest to expect', type: 'money', zero: true, show: (v) => v.variable }, { k: 'confirmed', label: 'Can be counted on', type: 'check' }]} />
+        columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'How often', cell: (r) => EVERY.find((x) => x[0] === r.every)?.[1] }, { head: 'Amount', num: true, cell: (r) => money(r.amount), sort: (r) => r.amount }]}
+        fields={billFields(db)} />
       {!!found.length && <Card title="Repeating charges noticed in your records">
         <Table rows={found} keyOf={(r: any) => r.name} columns={[{ head: 'Payee', cell: (r: any) => r.name }, { head: 'Cadence', cell: (r: any) => r.cadence }, { head: 'Yearly', num: true, cell: (r: any) => money(r.yearly), sort: (r: any) => r.yearly }, { head: 'Next', cell: (r: any) => dateText(r.nextDate) },
           { head: '', cell: (r: any) => canEdit ? <button className="quiet" onClick={() => run(() => { const id = uid(); return store.apply([{ c: 'schedules', id, v: { id, name: r.name, kind: 'bill', every: r.cadence === 'weekly' ? 'week' : r.cadence === 'yearly' ? 'year' : r.cadence === 'quarterly' ? 'quarter' : 'month', amount: r.typical, firstDate: r.nextDate, categoryId: r.rows[0]?.categoryId ?? '', confirmed: true, variable: r.high > r.low, highAmount: r.high > r.low ? r.high : 0, bills: [] } }], 'Schedule bill') }, 'Added to scheduled bills')}>Track</button> : null }]} />
@@ -283,9 +284,9 @@ function Income() {
     <Card title="Where income came from this month">
       <Bars items={[...months].map(([key, value]) => ({ key, value }))} />
       <div className="stats">
-        <Stat label="Baseline take-home (monthly)" value={money(a.budget.baseline)} />
-        <Stat label="Supplemental this month" value={money(a.budget.supplemental)} />
-        <Stat label="Kept after tax, monthly" value={a.plan.supplemental ? money(a.plan.supplemental.monthly) : '—'} note={a.plan.supplemental ? `${(a.plan.supplemental.retentionBp / 100).toFixed(0)}% of gross` : 'No supplemental job recorded'} />
+        <Stat label="Regular take-home (monthly)" value={money(a.budget.baseline)} />
+        <Stat label="Extra-job pay this month" value={money(a.budget.supplemental)} />
+        <Stat label="Kept after tax, monthly" value={a.plan.supplemental ? money(a.plan.supplemental.monthly) : '—'} note={a.plan.supplemental ? `${(a.plan.supplemental.retentionBp / 100).toFixed(0)}% of gross` : 'No extra job recorded'} />
       </div>
       <p className="muted">Paychecks and taxes are under Plan, Taxes.</p>
     </Card>

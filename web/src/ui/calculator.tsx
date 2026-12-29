@@ -13,7 +13,7 @@ const BASIS: Record<string, string> = { salary: 'annual salary', hourly: 'hourly
 
 const hourly = (v: any) => v.payBasis === 'hourly'
 const payFields = (people: [string, string][]): Field[] => [
-  ...(people.length ? [{ k: 'personId', label: 'Who', type: 'select' as const, options: people }] : [{ k: 'newName', label: 'Your first name or alias' }, { k: 'newBirth', label: 'Birth year', type: 'int' as const }]),
+  ...(people.length ? [{ k: 'personId', label: 'Who', type: 'select' as const, options: people }] : [{ k: 'newName', label: 'Your first name or alias', hint: 'Tells two earners apart' }, { k: 'newBirth', label: 'Birth year', type: 'int' as const, hint: 'Sets age limits for retirement and health accounts' }]),
   { k: 'employer', label: 'Employer (alias is fine)' },
   { k: 'supplemental', label: 'Extra or second job', type: 'check' },
   { k: 'payBasis', label: 'I know my pay as', type: 'select', options: [['salary', 'Annual salary'], ['hourly', 'Hourly rate'], ['paycheck', 'Amount per paycheck']] },
@@ -30,16 +30,20 @@ const payFields = (people: [string, string][]): Field[] => [
 const DATES: Field[] = [{ k: 'hireDate', label: 'Employment started', type: 'date', optional: true }, { k: 'endDate', label: 'Employment ends', type: 'date', optional: true }]
 const percent = (k: string, label: string): Field => ({ k, label, type: 'percent', zero: true })
 const perPay = (k: string, label: string): Field => ({ k, label, type: 'money', zero: true })
+const retiring = (v: any) => v.plan !== 'none'
+const more = (v: any) => !!v.more
 const BENEFITS: Field[] = [
   { k: 'plan', label: 'Retirement plan', type: 'select', options: [['none', 'None'], ['k401', '401(k)'], ['b403', '403(b)'], ['other', 'Other']] },
-  percent('traditionalBp', 'Traditional contribution %'), percent('rothBp', 'Roth contribution %'), percent('m1rate', 'Match: employer adds %'), percent('m1up', '…on the first % of pay'), percent('m2rate', 'Second tier %'), percent('m2up', '…up to % of pay'),
-  { k: 'relation', label: 'Related to another employer?', type: 'select', options: [['unknown', 'Unknown'], ['unrelated', 'No'], ['related', 'Yes']] },
-  { k: 'trueUp', label: 'Year-end match true-up?', type: 'select', options: [['unknown', 'Unknown'], ['yes', 'Yes'], ['no', 'No']] },
-  { k: 'stopsAtLimit', label: 'Payroll stops at the annual limit', type: 'check' }, { k: 'fundsTaxReserve', label: 'Its pay funds the tax reserve', type: 'check' },
+  ...[percent('traditionalBp', 'Traditional contribution %'), percent('rothBp', 'Roth contribution %'), percent('m1rate', 'Match: employer adds %'), percent('m1up', '…on the first % of pay')].map((f) => ({ ...f, show: retiring })),
+  { k: 'more', label: 'More options', type: 'check' },
+  ...[percent('m2rate', 'Second match tier %'), percent('m2up', '…up to % of pay')].map((f) => ({ ...f, show: more })),
+  { k: 'relation', label: 'Related to another employer?', type: 'select', options: [['unknown', 'Unknown'], ['unrelated', 'No'], ['related', 'Yes']], show: more },
+  { k: 'trueUp', label: 'Does the employer top up the match at year end?', type: 'select', options: [['unknown', 'Unknown'], ['yes', 'Yes'], ['no', 'No']], show: more },
+  { k: 'stopsAtLimit', label: 'Payroll stops at the annual limit', type: 'check', show: more }, { k: 'fundsTaxReserve', label: 'Its pay funds the tax reserve', type: 'check', show: more },
   perPay('hsaPerPay', 'HSA per pay'), perPay('healthFsaPerPay', 'Health FSA per pay'), perPay('dependentCarePerPay', 'Dependent care per pay'),
 ]
 
-const starting = (j: any) => ({ frequency: 'biweekly', plan: 'none', trueUp: 'unknown', relation: 'unknown', fundsTaxReserve: true, supplemental: false, vesting: [], ...j,
+const starting = (j: any) => ({ more: !!j.matchTiers?.[1] || (j.relation ?? 'unknown') !== 'unknown', frequency: 'biweekly', plan: 'none', trueUp: 'unknown', relation: 'unknown', fundsTaxReserve: true, supplemental: false, vesting: [], ...j,
   payBasis: j.payBasis ?? (j.grossPerPay ? 'paycheck' : 'salary'), hoursPerWeek: j.hoursPerWeek ?? 40, paidWeeks: j.paidWeeks ?? 52,
   m1rate: j.matchTiers?.[0]?.rateBp, m1up: j.matchTiers?.[0]?.upToBp, m2rate: j.matchTiers?.[1]?.rateBp, m2up: j.matchTiers?.[1]?.upToBp })
 
@@ -114,7 +118,7 @@ export function PayCalculator({ job, onClose }: { job: Rec | null; onClose: () =
       // An untouched change stated another way keeps its worked-out figure.
       basis: c.amount ? v.payBasis : c.kept.basis }))
     if (!v.firstPayDate) throw new Error('Enter a pay date.')
-    const { newName, newBirth, ...record } = buildJob({ ...v, changes: list })
+    const { newName, newBirth, more: _more, ...record } = buildJob({ ...v, changes: list })
     const person = people.length ? null : { id: uid(), name: newName, birthYear: newBirth, hsaCoverage: 'none', hsaMonths: null, traditionalIra: 0, rothIra: 0 }
     if (!isNew) assertUnchanged(store.db, 'jobs', opened.id, opened._rev)
     delete record._rev
