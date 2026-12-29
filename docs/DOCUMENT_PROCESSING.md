@@ -1,5 +1,8 @@
 # Document processing
 
+Add files under Documents → Inbox; **Import** on Money → Activity opens it. Past
+imports and missing statement months are under Documents → History.
+
 | Format | How | Limits |
 |---|---|---|
 | CSV, TXT | Column detection, saved mappings, preview | |

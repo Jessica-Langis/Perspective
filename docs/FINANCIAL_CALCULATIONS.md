@@ -4,7 +4,7 @@ All amounts are integer cents. Engine: `engine/hfi-calc` and `engine/hfi-ledger`
 taken from the desktop application together with their tests. Methods, rounding,
 sources and exclusions are written in the source of each module; the app shows the
 tax rule version, the date it was checked, sources and what is not covered
-(Plan → Pay and taxes).
+(Plan → Taxes).
 
 - **Tax rules cover 2027.** Until 1 January 2027 the screens already report 2027,
   so 2026 paychecks are not counted. Later years need a new rule pack.
@@ -94,6 +94,14 @@ after a change is what you typed for it, otherwise an estimate; a paystub dated
 before the change no longer describes later pay, and a paystub dated after it
 takes over. Contribution percentages follow the job's current ones. The estimate
 is worked out with today's tax rules.
+
+## "Can we afford…?" and scenario templates
+
+Each makes one ordinary scenario change (one-off, loan purchase, monthly cost or
+job ending) and runs the same engine. The preview compares 12 months. The engine's
+"free to direct" figure does not subtract a new loan's payment, so the preview
+hides that row for loans; the What if comparison still shows it. Extra payments
+in the debt plan apply to the new loan too, so it can clear early.
 
 ## Statement checks
 

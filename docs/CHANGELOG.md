@@ -1,5 +1,9 @@
 # Changelog
 
+## 28 December 2026, documentation
+
+- Documentation brought up to date; screenshots retaken from sample data.
+
 ## 28 December 2026, phase 4
 
 - Money has four tabs (Activity, Budget, Income and bills, Accounts) and so does

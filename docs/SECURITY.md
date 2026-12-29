@@ -14,6 +14,8 @@
   interrupted write. Formula injection is neutralised.
 - Browser: content security policy, no analytics, no third-party hosts except
   Google sign-in and Apps Script; React escaping; CSV export guards formulas.
+- Offline: the service worker caches only same-origin app files, never requests to
+  Google.
 - Publication: `.gitignore` and `npm run check:public`.
 
 **Mostly verified against simulated Google services** (see TEST_REPORT). On the

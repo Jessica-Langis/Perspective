@@ -22,12 +22,17 @@ Google Apps Script web app (project account)
 
 ## Code map
 - `web/src/data` model, store, Google client, sample household
-- `web/src/logic` import, documents, rules, redaction, analytics, insights, backup
-- `web/src/pages` the six destinations and Settings
+- `web/src/logic` import, documents, rules, redaction, analytics, insights, backup,
+  pay, entry, quick add, setup, balances, home figures, review, scenario templates
+- `web/src/ui` shared pieces: forms and tables (`kit.tsx`), income calculator,
+  quick add, update balances, checklist, "Can we afford…?"
+- `web/src/pages` the six destinations, the review and Settings
 - `engine/facade` JSON interface and the assembly ported from the desktop storage layer
 - `engine/hfi-calc`, `engine/hfi-ledger` desktop calculation crates
 
 ## Choices and limits
 - Records are loaded whole. Suited to household size; see TEST_REPORT for timings.
-- The service worker caches only the shell. There is no offline access to records.
+- The service worker caches only the shell. There is no offline access to records;
+  offline the app says that records need a connection.
+- Open pages re-read the records when they regain focus, unless a form is being edited.
 - The retirement simulation runs in a web worker; other calculations run on the page.

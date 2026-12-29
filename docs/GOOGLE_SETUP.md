@@ -18,6 +18,7 @@ items only. Note that the new script can access all files in that account's Driv
    Project settings → show manifest, paste `backend/appsscript.json`.
 4. Project settings → Script properties:
    `CLIENT_ID` = the client id; `USERS` = `address:owner,address:editor`.
+   Optional `SESSION_DAYS`: how long a sign-in lasts (30 if unset, 90 at most).
 5. Save. The function menu must list `doGet` and `setup`. Run `setup` once and approve the permissions. It creates the
    Drive folder, workbooks, tabs and two schedules. Running it again changes
    nothing that exists.

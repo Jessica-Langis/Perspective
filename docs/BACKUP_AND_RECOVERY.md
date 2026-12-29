@@ -1,6 +1,6 @@
 # Backup and recovery
 
-- **Undo** (top of the screen): last 20 changes in the current session.
+- **Undo** (top of the screen, after a save): last 20 changes in the current session.
 - **Drive backups:** daily when something changed, and "Back up now". Each holds a
   manifest (counts, checksum, schema). Owner: Settings → Drive backups → Preview,
   then type RESTORE. A safety backup is taken first.

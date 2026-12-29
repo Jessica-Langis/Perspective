@@ -13,6 +13,11 @@
 | D9 | Upload from the app redacts by default and needs approval of the copy | Fail safe |
 | D10 | AGPL-3.0-only | The reused engine is AGPL |
 | D11 | Removed two redundant history scans in spending insights (same results) | 7 s to 1.3 s at 20,000 transactions |
+| D12 | Sign-in lasts 30 days on a device (`SESSION_DAYS`, 90 at most) | Owner request |
+| D13 | Sample data only in local development | Owner request: no one mistakes invented figures for theirs |
+| D14 | Two monthly figures everywhere: Left from regular pay, Free to direct | Five screens gave five answers |
+| D15 | Money and Plan have four tabs; Documents two | Audit P2-2 |
+| D16 | **Open:** merge savings goals, irregular costs and projects? | Changes stored records; owner has not decided |
 
 Superseded: the desktop application's SQLite/encrypted-file storage and
 no-network rule apply only to the desktop application.

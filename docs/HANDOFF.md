@@ -1,7 +1,9 @@
 # Handoff
 
+State on 28 December 2026.
+
 1. **Overview:** web rebuild of the household finance app; records in your Google
-   account; runs on phone and computer.
+   account; runs on phone and computer. Live and published from `main`.
 2–3. **Functionality and architecture:** ACCEPTANCE_CRITERIA.md, ARCHITECTURE.md.
 4–5. **Reuse, themes and art:** REUSE_INVENTORY.md (six Front Porch themes).
 6. **Calculation parity:** engine tests pass; no output comparison with the desktop app (FINANCIAL_CALCULATIONS.md).
@@ -17,12 +19,18 @@
 1. With a Google account that is not in `USERS`, confirm sign-in is refused.
 2. Make one backup and preview its restore before relying on backups.
 3. Compare a month you know well with the desktop application.
+4. Sign in on your phone, and have the second person make a change.
+5. Time one weekly review (target: five minutes with 30 new transactions).
+6. Check that the script's deployed version includes `SESSION_DAYS`; if it does
+   not, paste `backend/Code.gs` and publish a new version (GOOGLE_SETUP.md).
+   Without it, sign-ins end sooner than 30 days.
+7. Decide whether goals, irregular costs and projects become one list.
 
 ## 18–19. Known issues and gaps
 KNOWN_ISSUES.md and ACCEPTANCE_CRITERIA.md.
 
 ## 20. Deploy
-DEPLOYMENT.md. Deployed on 27 December 2026.
+DEPLOYMENT.md. First deployed on 27 December 2026.
 
 ## Also
 Installed the Rust `wasm32-unknown-unknown` target on this computer. The existing

@@ -14,8 +14,15 @@ wrong-audience tokens, revocation, roles, rate limit, conflicts, repeat requests
 unknown tables, formula injection, interrupted write, file isolation, backup,
 restore, tamper, repeat setup.
 
-## Live deployment (27 December 2026)
-- Build and deploy workflow passed; the site loads and the sample data opens.
+## Live deployment
+28 December 2026:
+- Each published change passed the deploy workflow; the latest is commit 33a83c7.
+- The published code has the new tabs and templates and no sample data.
+- In a temporary Edge profile the offline script installed, and with the network
+  off the app opened and said records need a connection.
+
+27 December 2026:
+- Build and deploy workflow passed; the site loads.
 - Script: status request answered, a nonce issued; `load` and `backup.restore`
   without a valid session refused; a malformed token refused.
 - The Google sign-in button renders.
@@ -23,12 +30,16 @@ restore, tamper, repeat setup.
   run was not recorded.
 
 ## Browser checks (sample data, development copy)
-Every destination opened at phone width (375 px) and desktop: no sideways page
+28 December 2026, phase 4: every tab at 375 px with no sideways scroll; folds
+open; a scenario saved from a template; several transactions selected. The weekly
+and monthly review steps and finishing them were exercised at 375 px.
+
+Earlier: every destination opened at phone width (375 px) and desktop: no sideways page
 scroll, no "NaN"/"undefined", no console errors after fixes. CSV import, a PDF
 paystub and a photographed receipt were read and recorded in the dev build; photo
 and PDF reading also in the production build with no security-policy violations
-and no requests to other hosts. Screenshots: `screenshots/` (some predate small
-wording and layout fixes).
+and no requests to other hosts. Screenshots: `screenshots/`, retaken on 28
+December 2026 from sample data, except the receipt review, which is older.
 
 Fixed during these checks: duplicate column name on the limits table, phone layout
 of figures, tabs and transaction rows, month comparison wording, receipt category,
@@ -39,7 +50,8 @@ Recalculation: 0.09 s (350 entries), 0.2 s (5,000), 1.3 s (20,000).
 Retirement about 3 s. Build 29 MB, mostly the bundled OCR, loaded only when used.
 
 ## Not tested
-On the live app: unlisted account, roles, second device, Drive Inbox, backups.
-Also installed-app and offline behaviour, real phones,
+On the live app: unlisted account, roles, second device, Drive Inbox, backups,
+and the screens added by the audit work while signed in. Also the installed app,
+real phones, the review's five-minute target,
 tablets, screen readers, keyboard-only walkthrough, scanned PDFs, DOCX and XLSX
 in the browser, image redaction in the browser, restore through the screens.
