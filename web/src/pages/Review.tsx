@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addDays, money, monthName } from '../data/format.ts'
+import { addDays, money, monthName, dateText } from '../data/format.ts'
 import { list, type Txn } from '../data/model.ts'
 import { differences } from '../logic/balances.ts'
 import { coverage as statements } from '../logic/documents.ts'
@@ -21,8 +21,8 @@ function NewEntries() {
   const s = sinceLast(db, today)
   return (
     <>
-      <p><b>{s.txns.length}</b> dated after {s.date}: {money(s.out)} out, {money(s.in)} in.</p>
-      {s.txns.length ? <ul className="lines">{s.txns.slice(0, 30).map((t) => <li key={t.id}><span>{t.description}<br /><small>{t.date} · {db.accounts.get(categorySide(db, t)?.accountId ?? '')?.name ?? 'Transfer'}</small></span><b>{money(moneySide(db, t)?.amount ?? 0, true)}</b></li>)}</ul> : <Empty>Nothing new. Use + Add, or import a statement under Documents.</Empty>}
+      <p><b>{s.txns.length}</b> dated after {dateText(s.date)}: {money(s.out)} out, {money(s.in)} in.</p>
+      {s.txns.length ? <ul className="lines">{s.txns.slice(0, 30).map((t) => <li key={t.id}><span>{t.description}<br /><small>{dateText(t.date)} · {db.accounts.get(categorySide(db, t)?.accountId ?? '')?.name ?? 'Transfer'}</small></span><b>{money(moneySide(db, t)?.amount ?? 0, true)}</b></li>)}</ul> : <Empty>Nothing new. Use + Add, or import a statement under Documents.</Empty>}
       {!!s.txns.length && <button className="quiet" onClick={() => go(`money?ids=${s.txns.slice(0, 40).map((t) => t.id).join(',')}`)}>Something is wrong: open these</button>}
     </>
   )
@@ -41,7 +41,7 @@ function Unnamed() {
     <>
       <p className="muted">{rows.length} to name. Choosing one also names the others from the same payee.</p>
       <ul className="lines">{rows.slice(0, 10).map((t) => <li key={t.id}>
-        <span>{t.description}<br /><small>{t.date} · {money(moneySide(db, t)?.amount ?? 0, true)}</small></span>
+        <span>{t.description}<br /><small>{dateText(t.date)} · {money(moneySide(db, t)?.amount ?? 0, true)}</small></span>
         {canEdit && <select aria-label={`Category for ${t.description}`} value="" onChange={(e) => name(t, e.target.value)}><option value="">Category…</option>{choices(t).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
       </li>)}</ul>
     </>
@@ -56,7 +56,7 @@ function BillsComing() {
     const id = safeId(`${e.scheduleId}|${e.dueDate}`)
     void run(() => store.apply([{ c: 'done', id, v: { id, scheduleId: e.scheduleId, dueDate: e.dueDate } }], 'Mark dealt with'), 'Marked as dealt with')
   }
-  return <ul className="lines">{soon.map((e: any) => <li key={e.label + e.date}><span>{e.label}{e.overdue && <em className="bad"> overdue</em>}<br /><small>{e.date}</small></span><b>{money(-e.amount)}</b>{canEdit && e.scheduleId && <button className="quiet" onClick={() => paid(e)}>Done</button>}</li>)}</ul>
+  return <ul className="lines">{soon.map((e: any) => <li key={e.label + e.date}><span>{e.label}{e.overdue && <em className="bad"> overdue</em>}<br /><small>{dateText(e.date)}</small></span><b>{money(-e.amount)}</b>{canEdit && e.scheduleId && <button className="quiet" onClick={() => paid(e)}>Done</button>}</li>)}</ul>
 }
 
 function Statements() {
@@ -80,7 +80,7 @@ function Balances() {
   const off = differences(db)
   return (
     <>
-      {behind.length ? <><p>{behind.length} not updated or checked this month:</p><ul className="lines">{behind.map((r) => <li key={r.id}><span>{r.name}</span><span className="muted">{r.when ? `last ${r.when}` : 'never'}</span></li>)}</ul></> : <p className="good">✓ Every balance was updated or checked this month.</p>}
+      {behind.length ? <><p>{behind.length} not updated or checked this month:</p><ul className="lines">{behind.map((r) => <li key={r.id}><span>{r.name}</span><span className="muted">{r.when ? `last ${dateText(r.when)}` : 'never'}</span></li>)}</ul></> : <p className="good">✓ Every balance was updated or checked this month.</p>}
       {off.map((d) => <p key={d.id} className="warn">{d.name} differs from its statement by {money(Math.abs(d.difference), true)}.</p>)}
       <BalancesButton />
     </>
@@ -94,7 +94,7 @@ function BillChanges() {
     <>
       {changed.length ? <ul className="lines">{changed.map((i) => <li key={i.id}><span>{i.title}<br /><small>{i.why}</small></span></li>)}</ul> : <p className="good">✓ No repeating charge went up.</p>}
       {a.cash.duplicates.map((d: any) => <p key={d.scheduleId} className="warn">“{d.name}” looks like pay already counted from {d.employer}.</p>)}
-      <button className="quiet" onClick={() => go('money?tab=Bills')}>Open bills</button>
+      <button className="quiet" onClick={() => go('money?tab=Income and bills')}>Open bills</button>
     </>
   )
 }
@@ -108,7 +108,7 @@ function Changed() {
       {spent ? <><li><span>Spending in {monthName(spent.month)}</span><b>{money(spent.total)}</b></li>
         <li><span>Against {monthName(spent.prior)}</span><b>{spent.total >= spent.before ? '▲' : '▼'} {money(Math.abs(spent.total - spent.before))}</b></li>
         {spent.changes.map((c) => <li key={c.name}><span>— {c.name}</span><b>{c.now > c.before ? '▲' : '▼'} {money(Math.abs(c.now - c.before))}</b></li>)}</> : <li><span>Two full months of spending are needed to compare.</span></li>}
-      <li><span>Net worth{last && `, against ${last.date}`}</span><b>{money(net)}{last && ` (${net >= last.net ? '▲' : '▼'} ${money(Math.abs(net - last.net))})`}</b></li>
+      <li><span>Net worth{last && `, against ${dateText(last.date)}`}</span><b>{money(net)}{last && ` (${net >= last.net ? '▲' : '▼'} ${money(Math.abs(net - last.net))})`}</b></li>
       {a.plan.monthly && <li><span>Free to direct each month</span><b>{money(a.plan.monthly.free)}</b></li>}
       {a.plan.chosen.goals.map((g: any) => <li key={g.name}><span>{g.name}</span><b>{money(g.allocated)} of {money(g.target)}</b></li>)}
     </ul>

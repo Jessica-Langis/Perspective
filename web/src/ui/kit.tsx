@@ -12,6 +12,12 @@ export const Stat = ({ label, value, note, tone }: { label: string; value: React
   <div className="stat"><span className="label">{label}</span><strong className={tone ?? ''}>{value}</strong>{note && <span className="note">{note}</span>}</div>
 )
 
+/** A section closed until wanted. Its contents are built on first opening and then kept. */
+export function Fold({ title, open = false, children }: { title: string; open?: boolean; children: ReactNode }) {
+  const [seen, setSeen] = useState(open)
+  return <details className="fold" open={open} onToggle={(e) => { if (e.currentTarget.open) setSeen(true) }}><summary>{title}</summary>{(seen || open) && <div>{children}</div>}</details>
+}
+
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>
 
 export const Tabs = ({ tabs, value, onChange }: { tabs: string[]; value: string; onChange: (t: string) => void }) => (
@@ -109,20 +115,25 @@ export function typed(s: string | undefined, scale = 1) {
 
 const numeric = (f: Field) => f.type === 'money' || f.type === 'percent' || f.type === 'number' || f.type === 'int'
 
+/** A refusal that belongs beside one box. */
+export class FieldError extends Error {
+  constructor(public k: string, message: string) { super(message) }
+}
+
 export function fromText(f: Field, s: string) {
   if (s.trim() === '') {
     if (!numeric(f)) return ''
     if (f.optional) return null
     if (f.zero) return 0
-    throw new Error(`${f.label}: enter a number (0 if none)`)
+    throw new FieldError(f.k, `${f.label}: enter a number (0 if none)`)
   }
   if (f.type === 'money' || f.type === 'percent') {
     const n = Number(s.replace(/[$,%\s]/g, ''))
-    if (!Number.isFinite(n)) throw new Error(`${f.label}: enter a number`)
+    if (!Number.isFinite(n)) throw new FieldError(f.k, `${f.label}: enter a number`)
     return Math.round(n * 100)
   }
-  if (f.type === 'number') { const n = Number(s); if (!Number.isFinite(n)) throw new Error(`${f.label}: enter a number`); return n }
-  if (f.type === 'int') { const n = Number(s); if (!Number.isInteger(n)) throw new Error(`${f.label}: enter a whole number`); return n }
+  if (f.type === 'number') { const n = Number(s); if (!Number.isFinite(n)) throw new FieldError(f.k, `${f.label}: enter a number`); return n }
+  if (f.type === 'int') { const n = Number(s); if (!Number.isInteger(n)) throw new FieldError(f.k, `${f.label}: enter a whole number`); return n }
   return s.trim()
 }
 
@@ -133,7 +144,7 @@ export const toTextAll = (fields: Field[], value: any): Record<string, any> =>
 export const readAll = (fields: Field[], text: Record<string, any>): Record<string, any> =>
   Object.fromEntries(fields.map((f) => [f.k, f.type === 'check' ? text[f.k] : fromText(f.show && !f.show(text) ? { ...f, zero: true } : f, text[f.k])]))
 
-export function Inputs({ fields, text, setText, before }: { fields: Field[]; text: Record<string, any>; setText: (t: Record<string, any>) => void; before?: (k: string) => ReactNode }) {
+export function Inputs({ fields, text, setText, before, bad }: { fields: Field[]; text: Record<string, any>; setText: (t: Record<string, any>) => void; before?: (k: string) => ReactNode; bad?: { k?: string; message: string } | null }) {
   return (
     <>
       {fields.filter((f) => !f.show || f.show(text)).map((f) => (
@@ -146,6 +157,7 @@ export function Inputs({ fields, text, setText, before }: { fields: Field[]; tex
               : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={numeric(f) ? 'decimal' : undefined}
                 value={text[f.k]} required={!f.optional && !numeric(f)} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}
           {f.hint && <small>{f.hint}</small>}
+          {bad?.k === f.k && <small className="error" role="alert">{bad.message}</small>}
         </label>
         </Fragment>))}
     </>
@@ -155,18 +167,18 @@ export function Inputs({ fields, text, setText, before }: { fields: Field[]; tex
 /** A form from field descriptions. Money is typed in dollars and kept in cents. */
 export function Form({ fields, value, onSave, onDelete, submit = 'Save', preview, previewBefore, children }: { fields: Field[]; value: any; onSave: (v: any) => void | Promise<void>; onDelete?: () => void | Promise<void>; submit?: string; preview?: (text: any) => ReactNode; previewBefore?: string; children?: ReactNode }) {
   const [text, setText] = useState<Record<string, any>>(() => toTextAll(fields, value))
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ k?: string; message: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const act = async (fn: () => void | Promise<void>) => {
-    setError(''); setBusy(true)
-    try { await fn() } catch (e: any) { setError(e.message) } finally { setBusy(false) }
+    setError(null); setBusy(true)
+    try { await fn() } catch (e: any) { setError({ k: e.k, message: e.message }) } finally { setBusy(false) }
   }
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; void act(async () => { await onSave({ ...value, ...readAll(fields, text) }); form.removeAttribute('data-dirty') }) }}>
-      <Inputs fields={fields} text={text} setText={setText} before={(k) => preview && k === previewBefore && <div className="wide-row">{preview(text)}</div>} />
+      <Inputs fields={fields} text={text} setText={(t) => { setError(null); setText(t) }} bad={error} before={(k) => preview && k === previewBefore && <div className="wide-row">{preview(text)}</div>} />
       {children}
       {preview && !previewBefore && <div className="wide-row">{preview(text)}</div>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && !fields.some((f) => f.k === error.k) && <p className="error" role="alert">{error.message}</p>}
       <div className="row">
         <button type="submit" disabled={busy}>{submit}</button>
         {onDelete && <button type="button" className="danger" disabled={busy} onClick={() => confirm('Delete this record?') && void act(onDelete)}>Delete</button>}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../ui/app.tsx'
-import { Card, Table, Sheet, Stat, Empty, Form, Tabs, type Field } from '../ui/kit.tsx'
-import { money, monthName, addDays } from '../data/format.ts'
+import { Card, Table, Sheet, Stat, Empty, Form, Tabs, Fold, type Field } from '../ui/kit.tsx'
+import { money, monthName, addDays, dateText } from '../data/format.ts'
 import { list, uid, type Rec, type Txn } from '../data/model.ts'
 import { engine } from '../engine.ts'
 import { extractFile, redactedCopy, ACCEPT, type Extracted } from '../logic/extract.ts'
@@ -243,7 +243,7 @@ export default function Documents() {
   const missing = cover.reduce((n, c) => n + c.missing.filter((m) => m < today.slice(0, 7)).length, 0)
   return (
     <>
-      <div className="stats"><Stat label="To review" value={count('review', 'waiting')} /><Stat label="Waiting to be read" value={count('pending')} /><Stat label="Could not read" value={count('failed', 'unsupported')} /><Stat label="Missing statement months" value={missing} /></div>
+      <div className="stats">{([['To review', count('review', 'waiting')], ['Waiting to be read', count('pending')], ['Could not read', count('failed', 'unsupported')], ['Missing statement months', missing]] as const).filter(([, n]) => n > 0).map(([label, n]) => <Stat key={label} label={label} value={n} />)}</div>
       {canEdit && <Card title="Add documents">
         <div className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void ingest([...e.dataTransfer.files]) }}>
           <p>Drop statements, paystubs, receipts or bills here.</p>
@@ -260,22 +260,21 @@ export default function Documents() {
           {busy && <p role="status" className="busy">{busy}…</p>}
         </div>
       </Card>}
-      <Tabs tabs={['Inbox', 'All documents', 'Imports', 'Coverage', 'Rules']} value={tab} onChange={setTab} />
-      {(tab === 'Inbox' || tab === 'All documents') && <Card title={tab === 'Inbox' ? 'Needs you' : 'Documents'} aside={<input type="search" placeholder="Search" aria-label="Search documents" value={q} onChange={(e) => setQ(e.target.value)} />}>
-        <Table rows={shown} keyOf={(d) => d.id} empty={tab === 'Inbox' ? 'Nothing waiting. Recorded documents are under All documents.' : 'No documents yet.'}
-          columns={[{ head: 'Added', cell: (d) => String(d.addedAt).slice(0, 10), sort: (d) => d.addedAt }, { head: 'Name', cell: (d) => d.name, sort: (d) => d.name }, { head: 'Type', cell: (d) => DOC_TYPES[d.type as DocType] }, { head: 'Status', cell: (d) => <span className={['failed', 'unsupported'].includes(d.status) ? 'bad' : ['review', 'waiting', 'pending'].includes(d.status) ? 'warn' : ''}>{d.status}{d.error ? `: ${d.error}` : ''}</span> },
+      <Tabs tabs={['Inbox', 'History']} value={tab} onChange={setTab} />
+      {<Card title={tab === 'Inbox' ? 'Needs you' : 'Documents'} aside={<input type="search" placeholder="Search" aria-label="Search documents" value={q} onChange={(e) => setQ(e.target.value)} />}>
+        <Table rows={shown} keyOf={(d) => d.id} empty={tab === 'Inbox' ? 'Nothing waiting. Recorded documents are under History.' : 'No documents yet.'}
+          columns={[{ head: 'Added', cell: (d) => dateText(String(d.addedAt).slice(0, 10)), sort: (d) => d.addedAt }, { head: 'Name', cell: (d) => d.name, sort: (d) => d.name }, { head: 'Type', cell: (d) => DOC_TYPES[d.type as DocType] }, { head: 'Status', cell: (d) => <span className={['failed', 'unsupported'].includes(d.status) ? 'bad' : ['review', 'waiting', 'pending'].includes(d.status) ? 'warn' : ''}>{d.status}{d.error ? `: ${d.error}` : ''}</span> },
             { head: '', cell: (d) => canEdit && <span className="row">{!['processed', 'matched', 'reversed', 'duplicate'].includes(d.status) && <button className="quiet" onClick={() => openDoc(d)}>Review</button>}{['processed', 'matched'].includes(d.status) && <button className="quiet" onClick={() => reverse(d)}>Reverse</button>}{d.status === 'reversed' && <button className="quiet" onClick={() => openDoc(d)}>Reprocess</button>}{d.driveId && api?.session && <button className="quiet" onClick={() => run(async () => { const g = await api.call('docs.get', { docId: d.driveId }); const url = URL.createObjectURL(fromBase64(g.base64, g.name, g.mime)); Object.assign(document.createElement('a'), { href: url, download: g.name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000) })}>Original</button>}</span> }]} />
       </Card>}
-      {tab === 'Imports' && <Card title="Import history">
+      {tab === 'History' && <Fold title="Import history"><Card>
         <Table rows={list(db, 'batches').sort((a, b) => String(b.date).localeCompare(a.date))} keyOf={(b) => b.id} empty="No statement imports yet."
-          columns={[{ head: 'Imported', cell: (b) => b.date }, { head: 'File', cell: (b) => b.fileName }, { head: 'Account', cell: (b) => db.accounts.get(b.accountId)?.name }, { head: 'Covers', cell: (b) => `${b.from ?? ''} to ${b.to ?? ''}` }, { head: 'Added', num: true, cell: (b) => `${b.added} (${b.duplicates} skipped, ${b.rejected} rejected)` },
+          columns={[{ head: 'Imported', cell: (b) => dateText(b.date) }, { head: 'File', cell: (b) => b.fileName }, { head: 'Account', cell: (b) => db.accounts.get(b.accountId)?.name }, { head: 'Covers', cell: (b) => `${dateText(b.from)} to ${dateText(b.to)}` }, { head: 'Added', num: true, cell: (b) => `${b.added} (${b.duplicates} skipped, ${b.rejected} rejected)` },
             { head: '', cell: (b) => (b.reversed ? 'Reversed' : canEdit && <button className="quiet" onClick={() => confirm('Remove the transactions this import added?') && run(() => store.apply(reverseOps(db, b.id), 'Reverse import'), 'Import reversed')}>Reverse</button>) }]} />
-      </Card>}
-      {tab === 'Coverage' && <Card title="Which months are on record">
+      </Card></Fold>}
+      {tab === 'History' && <Fold title="Which months are on record"><Card>
         {cover.length ? <div className="scroll"><table className="coverage"><thead><tr><th>Account</th>{cover[0].months.map((m) => <th key={m.month} title={monthName(m.month)}>{m.month.slice(5)}</th>)}</tr></thead>
           <tbody>{cover.map((c) => <tr key={c.account.id}><th>{c.account.name}</th>{c.months.map((m) => <td key={m.month} className={m.has ? 'good' : m.expected && m.month < today.slice(0, 7) ? 'bad' : 'muted'}>{m.has ? '✓' : m.expected && m.month < today.slice(0, 7) ? '✗' : '·'}</td>)}</tr>)}</tbody></table></div> : <Empty>Add a bank or card account first.</Empty>}
-      </Card>}
-      {tab === 'Rules' && <Rules />}
+      </Card></Fold>}
       {open && <Review open={open} onClose={() => setOpen(null)} />}
       {pendingUpload && api && <Sheet title="Check the redacted copy" onClose={() => { URL.revokeObjectURL(pendingUpload.url); setPending(null) }}>
         <p>This is exactly what will be stored in Drive. The original stays on this device.</p>
@@ -294,7 +293,7 @@ function TextPreview({ file }: { file: File }) {
   return <pre className="preview">{text.slice(0, 8000)}</pre>
 }
 
-function Rules() {
+export function Rules() {
   const { db, store, canEdit, run } = useApp()
   const [editing, setEditing] = useState<Rule | null>(null)
   const unchanged = () => assertUnchanged(store.db, 'rules', editing!.id, editing!._rev)

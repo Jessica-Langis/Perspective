@@ -3,6 +3,14 @@ export const money = (c: number | null | undefined, cents = false) =>
     : (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })
 export const pct = (bp: number | null | undefined) => (bp === null || bp === undefined ? 'Unknown' : `${(bp / 100).toFixed(bp % 100 ? 1 : 0)}%`)
 export const todayText = () => new Date().toLocaleDateString('en-CA')
+/** "Tue, Jan 5", with the year only when it is not this one. A month alone reads "May 2028". */
+export function dateText(d: string | null | undefined, today = new Date().toLocaleDateString('en-CA')) {
+  if (!d) return '—'
+  const month = /^\d{4}-\d{2}$/.test(d)
+  if (!month && !/^\d{4}-\d{2}-\d{2}/.test(d)) return d
+  const t = new Date(`${d.slice(0, 10)}${month ? '-01' : ''}T12:00:00`)
+  return t.toLocaleDateString('en-US', month ? { month: 'short', year: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric', ...(d.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
+}
 export const monthName = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 export const addDays = (d: string, n: number) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
 export const addMonths = (m: string, n: number) => { const [y, mo] = m.split('-').map(Number); const i = y * 12 + mo - 1 + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}` }

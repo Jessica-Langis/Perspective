@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useApp, Setting } from '../ui/app.tsx'
-import { Card, Table, Stat } from '../ui/kit.tsx'
+import { useApp, Records } from '../ui/app.tsx'
+import { Card, Table, Stat, Fold } from '../ui/kit.tsx'
+import { list } from '../data/model.ts'
 import { download, todayText, backupText, whenText } from '../data/format.ts'
 import { exportData, readExport, restoreOps } from '../logic/backup.ts'
 import { THEMES, type Look } from '../ui/themes.ts'
 
-export default function Settings({ look, setLook }: { look: Look; setLook: (l: Look) => void }) {
+export default function Settings({ look, setLook, onExit }: { look: Look; setLook: (l: Look) => void; onExit: () => void }) {
   const { db, store, api, demo, isOwner, canEdit, run, say } = useApp()
   const [pass, setPass] = useState('')
   const [restore, setRestore] = useState<{ ops: any[]; counts: Record<string, number> } | null>(null)
@@ -17,6 +18,17 @@ export default function Settings({ look, setLook }: { look: Look; setLook: (l: L
   })
   return (
     <>
+      <Card title="This session">
+        <div className="row">
+          {!demo && <button className="quiet" onClick={() => run(() => store.load(), 'Refreshed')}>Refresh</button>}
+          <button className="quiet" onClick={onExit}>{demo ? 'Leave sample' : 'Sign out'}</button>
+        </div>
+      </Card>
+      <Fold title="Categories">
+      <Records title="Categories" collection="accounts" rows={list(db, 'accounts').filter((x) => x.kind === 'expense' || x.kind === 'income')} fresh={() => ({ kind: 'expense', subtype: '', necessity: 'discretionary', closed: false })}
+        columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'Kind', cell: (r) => r.kind }, { head: 'Necessity', cell: (r) => r.necessity || '—' }]}
+        fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['expense', 'Spending'], ['income', 'Income']] }, { k: 'necessity', label: 'Necessity', type: 'select', options: [['', 'Not set'], ['essential', 'Essential'], ['discretionary', 'Discretionary']] }, { k: 'closed', label: 'Archived', type: 'check' }]} />
+      </Fold>
       <Card title="Look">
         <div className="themes">{THEMES.map((t) => <button key={t.id} aria-pressed={look.theme === t.id} onClick={() => setLook({ ...look, theme: t.id })}><img src={`art/${t.id}/card.webp`} alt="" loading="lazy" /><span>{t.name}</span></button>)}</div>
         <div className="filters"><label>Light or dark<select value={look.mode} onChange={(e) => setLook({ ...look, mode: e.target.value as Look['mode'] })}><option value="auto">Follow this device</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>

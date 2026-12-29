@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useApp, Records, Setting } from '../ui/app.tsx'
-import { Card, Table, Tabs, Stat, Empty, LineChart, Form, Bars, type Field } from '../ui/kit.tsx'
-import { money, pct } from '../data/format.ts'
+import { Card, Table, Tabs, Stat, Empty, LineChart, Form, Bars, Fold, type Field } from '../ui/kit.tsx'
+import { money, pct, dateText } from '../data/format.ts'
 import { list, toWorld } from '../data/model.ts'
 
 function NetWorth() {
@@ -13,7 +13,7 @@ function NetWorth() {
       <div className="stats"><Stat label="Net worth" value={money(w.totals.net)} /><Stat label="Liquid" value={money(w.totals.liquid)} /><Stat label="Retirement" value={money(w.totals.retirement)} /><Stat label="Property and other" value={money(w.totals.property)} /><Stat label="Debts" value={money(w.totals.debts)} /></div>
       <Card title="Over time"><LineChart series={[{ name: 'Net worth', points: w.history.map((h: any) => h.net) }, { name: 'Debts', points: w.history.map((h: any) => h.debts) }]} labels={[w.history[0]?.date, w.history.at(-1)?.date]} /></Card>
       <Card title="What you own and owe">
-        <Table rows={w.lines} keyOf={(l: any) => l.id} columns={[{ head: 'Name', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Group', cell: (l: any) => l.group }, { head: 'As of', cell: (l: any) => <>{l.asOf ?? '—'}{l.stale && <span className="warn"> ● old value</span>}</> }, { head: 'Value', num: true, cell: (l: any) => money(l.value), sort: (l: any) => l.value }]} />
+        <Table rows={w.lines} keyOf={(l: any) => l.id} columns={[{ head: 'Name', cell: (l: any) => l.name, sort: (l: any) => l.name }, { head: 'Group', cell: (l: any) => l.group }, { head: 'As of', cell: (l: any) => <>{dateText(l.asOf)}{l.stale && <span className="warn"> ● old value</span>}</> }, { head: 'Value', num: true, cell: (l: any) => money(l.value), sort: (l: any) => l.value }]} />
         {w.notes.map((n: string) => <p key={n} className="muted">{n}</p>)}
       </Card>
       <div className="grid">
@@ -82,16 +82,26 @@ function Retirement() {
           <Stat label="Saved so far" value={money(r.traditional + r.roth + r.taxable)} />
         </div>
         <Card title="Savings through retirement (today's dollars)"><LineChart series={[{ name: 'Weak markets', points: r.monteCarlo.bands.map((b: any) => b.low) }, { name: 'Middle', points: r.monteCarlo.bands.map((b: any) => b.median) }, { name: 'Strong', points: r.monteCarlo.bands.map((b: any) => b.high) }]} labels={[String(r.monteCarlo.bands[0]?.year), String(r.monteCarlo.bands.at(-1)?.year)]} /></Card>
+        <Fold title="Social Security estimates">
         <Card title="Social Security estimates"><Table rows={r.benefits} keyOf={(b: any) => b.personId} columns={[{ head: 'Who', cell: (b: any) => b.name }, { head: 'Own, monthly', num: true, cell: (b: any) => money(b.monthly) }, { head: 'Spousal add', num: true, cell: (b: any) => money(b.spousalMonthly) }, { head: 'If widowed', num: true, cell: (b: any) => money(b.survivorMonthly) }, { head: 'Basis', cell: (b: any) => (b.fromStatement ? 'Your statement' : 'Entered earnings') }]} /></Card>
+        </Fold>
+        <Fold title="Choices compared">
         <Card title="Choices compared"><Table rows={r.comparisons} keyOf={(c: any) => c.group + c.label} columns={[{ head: 'Question', cell: (c: any) => c.group }, { head: 'Choice', cell: (c: any) => <>{c.label}{c.current && ' ✓'}</> }, { head: 'Lasts', cell: (c: any) => (c.depletedYear ? `runs short ${c.depletedYear}` : 'whole plan') }, { head: 'Left at end', num: true, cell: (c: any) => money(c.ending) }, { head: 'Lifetime tax', num: true, cell: (c: any) => money(c.lifetimeTax) }]} /></Card>
+        </Fold>
+        <Fold title="Year by year">
         <Card title="Year by year" aside={<select aria-label="Scenario" value={shown.label} onChange={(e) => setRun(e.target.value)}>{runs.map((x: any) => <option key={x.label}>{x.label}</option>)}</select>}>
           <Table rows={shown.rows} keyOf={(y: any) => String(y.year)} page={15} columns={[{ head: 'Year', cell: (y: any) => y.year }, { head: 'Spending', num: true, cell: (y: any) => money(y.spending) }, { head: 'Social Security', num: true, cell: (y: any) => money(y.socialSecurity) }, { head: 'Required distribution', num: true, cell: (y: any) => money(y.requiredDistribution) }, { head: 'Tax', num: true, cell: (y: any) => money(y.tax) }, { head: 'Savings', num: true, cell: (y: any) => money(y.total) }, { head: 'Short', num: true, cell: (y: any) => <span className={y.shortfall ? 'bad' : ''}>{money(y.shortfall)}</span> }]} />
         </Card>
+        </Fold>
+        <Fold title="Assumptions and limits">
         <Card title="Assumptions and limits"><ul>{[...r.warnings, ...r.assumptions, ...r.notCovered].map((x: string) => <li key={x}>{x}</li>)}</ul></Card>
+        </Fold>
       </> : !result && <Card><Empty>{wanted ? 'Running the simulations…' : 'Enter retirement settings below to see a projection.'}</Empty></Card>}
+        <Fold title="Retirement settings" open={!r}>
       <Card title="Retirement settings">
-        {!people.length ? <Empty>Add the adults under Plan, Pay and taxes first.</Empty> : canEdit ? <Form key={db.settings.get('retirement')?._rev ?? 0} fields={fields} value={current} onSave={save} /> : <Empty>View only.</Empty>}
+        {!people.length ? <Empty>Add the adults under Plan, Taxes first.</Empty> : canEdit ? <Form key={db.settings.get('retirement')?._rev ?? 0} fields={fields} value={current} onSave={save} /> : <Empty>View only.</Empty>}
       </Card>
+        </Fold>
     </>
   )
 }

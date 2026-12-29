@@ -1,5 +1,16 @@
 # Changelog
 
+## 28 December 2026, phase 4
+
+- Money has four tabs (Activity, Budget, Income and bills, Accounts) and so does
+  Plan (Outlook, Goals and debt, Taxes, What if). Documents is Inbox and History.
+- "Can we afford…?", "Lose a job" and "New monthly cost" templates; naming a
+  scenario no longer uses a browser pop-up.
+- Explore, debt, taxes and retirement keep detail folded until opened.
+- Dates read "Tue, Jan 5"; a wrong number is flagged beside its box; several
+  transactions can be selected on a phone.
+- Refresh, Sign out and Categories moved to Settings.
+
 ## 28 December 2026, offline message
 
 - Without a connection the app says you are offline instead of "Failed to fetch".

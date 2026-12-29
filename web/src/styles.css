@@ -187,3 +187,11 @@ table.compare tbody th { white-space: nowrap; }
 }
 .review-steps { margin-top: 1rem; }
 .lines li select { align-self: center; max-width: 11rem; }
+
+.fold { min-width: 0; }
+.fold > summary { cursor: pointer; font-weight: 600; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.fold > div { display: grid; gap: 1rem; margin-top: .75rem; min-width: 0; }
+.card .fold > summary { padding: .5rem 0; background: none; border: 0; }
+.row.templates { flex-wrap: wrap; margin-bottom: .75rem; }
+.form small.error { display: block; margin: .2rem 0 0; }
+@media (max-width: 640px) { .tabs { gap: 0; } .tabs button { padding: .4rem .45rem; font-size: .82rem; } }

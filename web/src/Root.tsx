@@ -104,9 +104,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
           <div className="row">
             {demo && <span className="pill">Sample data</span>}
             {store.undoLabel && role !== 'viewer' && <button className="pill" onClick={() => run(() => store.undo(), 'Undone')}>↶ Undo</button>}
-            {!demo && <button className="pill" onClick={() => run(() => store.load(), 'Refreshed')}>Refresh</button>}
             <a className="pill" href="#/settings">Settings</a>
-            <button className="pill" onClick={onExit}>{demo ? 'Leave sample' : 'Sign out'}</button>
           </div>
         </header>
         <main>
@@ -114,7 +112,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
             <AppProvider value={{ db, store, a: analysis.a, today, month, setMonth, demo, api, say, run, canEdit: role !== 'viewer', isOwner: role === 'owner', go: (r) => { location.hash = `#/${r}` } }}>
               {role !== 'viewer' && <button className="fab" onClick={() => setAdding(true)} aria-label="Quick add">+ Add</button>}
               {adding && <QuickAdd onClose={() => setAdding(false)} />}
-              {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} /> : <Home />}
+              {page === 'review' ? <Review key={query} params={params} /> : page === 'money' ? <Money key={query} params={params} /> : page === 'explore' ? <Explore /> : page === 'plan' ? <Plan key={query} params={params} /> : page === 'wealth' ? <Wealth /> : page === 'documents' ? <Documents /> : page === 'settings' ? <Settings look={look} setLook={setLook} onExit={onExit} /> : <Home />}
             </AppProvider>
           ) : <p className="error">The records could not be calculated: {analysis.error}</p>}
         </main>

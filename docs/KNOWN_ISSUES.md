@@ -15,7 +15,8 @@
 - Sign-in attempt limits are shared by everyone, so junk requests can delay sign-in.
 - Debt plan dates ignore planned monthly investing (see FINANCIAL_CALCULATIONS).
 - Typing an entry after its bank line was imported still records it twice.
-- A pay raise can only be entered by overwriting the salary (audit P1-1).
+- In What if, "Free to direct" leaves out a new loan's payment (the payment is
+  stated in the scenario's notes).
 - Records duplicated by an earlier date correction are not removed automatically.
 - See AUDIT_2026-12 for the remaining usability findings and ACCEPTANCE_CRITERIA
   for missing requirements.

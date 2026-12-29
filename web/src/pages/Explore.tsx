@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useApp } from '../ui/app.tsx'
-import { Card, Table, Bars, Stat, Sheet, Empty, LineChart } from '../ui/kit.tsx'
-import { money, pct, toCsv, download, monthName } from '../data/format.ts'
+import { Card, Table, Bars, Stat, Sheet, Empty, LineChart, Fold } from '../ui/kit.tsx'
+import { money, pct, toCsv, download, monthName, dateText } from '../data/format.ts'
 import { list, uid } from '../data/model.ts'
 import { merchantKey } from '../logic/rules.ts'
 import { DIMENSIONS, MEASURES, facts, filter, measure, pivot, group, rolling, priceHistory, isPercent, type Fact, type Filters, type Measure } from '../logic/analytics.ts'
@@ -43,6 +43,7 @@ export default function Explore() {
           {REPORTS.map(([name, patch]) => <button key={name} className="chip" onClick={() => setV({ ...START, ...patch })}>{name}</button>)}
           {list(db, 'savedViews').map((s) => <span key={s.id} className="chip saved"><button onClick={() => setV(s.view)}>★ {s.name}</button>{canEdit && <button aria-label={`Delete ${s.name}`} onClick={() => run(() => store.apply([{ c: 'savedViews', id: s.id, v: null }], 'Delete view'))}>✕</button>}</span>)}
         </div>
+        <Fold title="Adjust">
         <div className="filters">
           <label>Show<select value={v.m} onChange={(e) => set({ m: e.target.value as Measure })}>{Object.entries(MEASURES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
           <label>By<select value={v.rows} onChange={(e) => set({ rows: e.target.value as keyof Fact })}>{DIMENSIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
@@ -58,8 +59,9 @@ export default function Explore() {
           <div className="slicer-grid">{DIMENSIONS.map(([dim, name]) => { const values = [...new Set(all.map((r) => String(r[dim])))].sort(); return values.length > 1 ? (
             <fieldset key={dim}><legend>{name}</legend><div>{values.slice(0, 80).map((x) => <label key={x} className="check"><input type="checkbox" checked={f.pick[dim]?.includes(x) ?? false} onChange={() => toggle(dim, x)} />{x}</label>)}</div></fieldset>) : null })}</div>
         </details>
+        </Fold>
         {!!(active.length || f.from || f.search) && <div className="chips">{active.map(([k, x]) => <button key={k + x} className="chip on" onClick={() => toggle(k, x)}>{label(k)}: {x} ✕</button>)}
-          {f.from && <button className="chip on" onClick={() => setFilter({ from: '', to: '' })}>{f.from} to {f.to} ✕</button>}
+          {f.from && <button className="chip on" onClick={() => setFilter({ from: '', to: '' })}>{dateText(f.from)} to {dateText(f.to)} ✕</button>}
           <button className="quiet" onClick={() => set({ filters: { pick: {} } })}>Clear all</button></div>}
       </Card>
       <div className="stats">
@@ -68,12 +70,17 @@ export default function Explore() {
         <Stat label="Discretionary share" value={fmt('discretionary')(measure(rows, 'discretionary'))} />
       </div>
       {rows.length ? <>
+        <Card title={`${MEASURES[v.m]} by ${label(v.rows)}`}>
+          <Bars items={v.rows === 'month' ? months : chart(v.rows)} format={(x) => show(x)} onPick={(k) => toggle(v.rows, k)} picked={f.pick[v.rows]} />
+        </Card>
+        <Fold title="More charts">
         <div className="grid">
           <Card title="By month"><Bars items={months.map((m) => ({ ...m, key: m.key }))} format={(x) => show(x)} onPick={(k) => toggle('month', k)} picked={f.pick.month} /></Card>
           <Card title="By category"><Bars items={chart('category')} format={(x) => show(x)} onPick={(k) => toggle('category', k)} picked={f.pick.category} /></Card>
           <Card title="By merchant"><Bars items={chart('merchant')} format={(x) => show(x)} onPick={(k) => toggle('merchant', k)} picked={f.pick.merchant} /></Card>
           <Card title="Trend">{months.length > 1 && !isPercent(v.m) && v.m !== 'count' ? <LineChart series={[{ name: MEASURES[v.m], points: months.map((m) => m.value) }]} labels={months.map((m) => monthName(m.key))} /> : <Empty>Trend needs two months of a money measure.</Empty>}</Card>
         </div>
+        </Fold>
         <Card title={`${MEASURES[v.m]} by ${label(v.rows)}${v.cols ? ` across ${label(v.cols)}` : ''}`}
           aside={canEdit && <button className="quiet" onClick={() => { const name = prompt('Name this view'); if (name) { const id = uid(); void run(() => store.apply([{ c: 'savedViews', id, v: { id, name: name.slice(0, 60), view: v } }], 'Save view'), 'View saved') } }}>Save view</button>}>
           <Table rows={table.body} keyOf={(r) => r.key} onRow={(r) => setDrill({ title: r.key, rows: rows.filter((x) => String(x[v.rows]) === r.key) })}
@@ -83,15 +90,17 @@ export default function Explore() {
               ...(v.rows === 'category' && v.m === 'spending' && !v.cols && f.pick.month?.length === 1 ? [{ head: 'Budget variance', num: true, cell: (r: any) => (budgetBy.get(r.key) ? <span className={r.total > budgetBy.get(r.key)! ? 'bad' : 'good'}>{money(budgetBy.get(r.key)! - r.total)}</span> : '—') }] : [])]} />
           <p className="muted">Tap a row for its transactions. Transfers are excluded; receipt items never add to totals.</p>
         </Card>
-        {!!prices.length && <Card title="Products on receipts">
+        {!!prices.length && <Fold title="Products on receipts">
+        <Card>
           <Table rows={prices} keyOf={(p) => p.name} columns={[{ head: 'Product', cell: (p) => p.name, sort: (p) => p.name }, { head: 'Bought', num: true, cell: (p) => p.buys.length, sort: (p) => p.buys.length },
             { head: 'Last price', num: true, cell: (p) => money(p.buys.at(-1)!.amount, true) }, { head: 'Lowest', num: true, cell: (p) => { const best = p.buys.reduce((x, y) => (y.amount < x.amount ? y : x)); return `${money(best.amount, true)} at ${best.merchant}` } },
             { head: 'Change', num: true, cell: (p) => (p.buys.length > 1 ? money(p.buys.at(-1)!.amount - p.buys[0].amount, true) : '—') }]} />
           <p className="muted">Prices are compared only when the printed name matches; pack sizes are not known unless the name says.</p>
-        </Card>}
+        </Card>
+        </Fold>}
       </> : <Card><Empty>No records match these filters.</Empty></Card>}
       {drill && <Sheet title={drill.title} onClose={() => setDrill(null)}>
-        <Table rows={drill.rows} keyOf={(r) => r.txnId + r.category} columns={[{ head: 'Date', cell: (r) => r.date, sort: (r) => r.date }, { head: 'Merchant', cell: (r) => r.merchant }, { head: 'Amount', num: true, cell: (r) => money(r.amount, true), sort: (r) => r.amount }]} />
+        <Table rows={drill.rows} keyOf={(r) => r.txnId + r.category} columns={[{ head: 'Date', cell: (r) => dateText(r.date), sort: (r) => r.date }, { head: 'Merchant', cell: (r) => r.merchant }, { head: 'Amount', num: true, cell: (r) => money(r.amount, true), sort: (r) => r.amount }]} />
         <button onClick={() => go(`money?ids=${drill.rows.slice(0, 60).map((r) => r.txnId).join(',')}`)}>Open these in Money</button>
       </Sheet>}
     </>
