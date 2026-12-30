@@ -113,7 +113,7 @@ describe('spending intelligence', () => {
     const { a, l, insights } = read(h.db)
     expect(l.totals('2026-11')).toMatchObject({ spending: 530_000, ordinary: 230_000 })
     expect(find(insights, 'irregular-2026-11')?.impact).toBe(300_000)
-    expect(find(insights, 'change-Shopping and fun')).toBeUndefined()
+    expect(find(insights, 'change-Entertainment and shopping')).toBeUndefined()
     expect(picture(h.db, a, l, period(l, '2026-11')).spending).toMatch(/planned or one-off/)
   })
 
@@ -163,7 +163,7 @@ describe('spending intelligence', () => {
     h.ordinary()
     for (const m of MONTHS.slice(0, 6)) h.spend(`${m}-12`, 'Harbor Grill', 30_000, 'dining')
     h.spend('2026-11-13', 'Outfitters', 28_000, 'shopping')
-    expect(find(read(h.db).insights, 'swap')?.title).toBe('Dining out fell while Shopping and fun rose')
+    expect(find(read(h.db).insights, 'swap')?.title).toBe('Dining out fell while Entertainment and shopping rose')
   })
 
   it('16 a cash shortage comes first', () => {
@@ -205,7 +205,7 @@ describe('spending intelligence', () => {
     const { l, insights } = read(h.db, '2027-01-04')
     expect(l.state('2026-12').state).not.toBe('complete')
     expect(l.lastComplete).toBe('2026-11')
-    expect(find(insights, 'change-Shopping and fun')?.why).toMatch(/one large purchase/)
+    expect(find(insights, 'change-Entertainment and shopping')?.why).toMatch(/one large purchase/)
   })
 
   it('compares a one-off with a monthly amount as a month’s share', () => {

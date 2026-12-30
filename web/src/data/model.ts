@@ -33,7 +33,7 @@ const cat = (id: string, name: string, kind: 'expense' | 'income', necessity = '
 export const DEFAULT_ACCOUNTS: Rec[] = [
   ...[['housing', 'Home', 'essential'], ['groceries', 'Groceries and supplies', 'essential'], ['dining', 'Dining out', 'discretionary'],
     ['transport', 'Vehicles', 'essential'], ['health', 'Health', 'essential'], ['children', 'Kids', 'essential'], ['pets', 'Pets', 'essential'],
-    ['shopping', 'Shopping and fun', 'discretionary'], ['subscriptions', 'Subscriptions', 'discretionary'],
+    ['shopping', 'Entertainment and shopping', 'discretionary'], ['subscriptions', 'Subscriptions', 'discretionary'],
     ['student-loans', 'Student loans', 'essential'], ['taxes', 'Financial', 'essential']].map(([id, name, n]) => cat(id, name, 'expense', n)),
   cat(UNCAT_OUT, 'Uncategorized', 'expense'),
   cat('pay', 'Income', 'income'), cat('reimbursement', 'Reimbursements', 'income'),

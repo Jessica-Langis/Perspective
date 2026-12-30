@@ -17,11 +17,17 @@ const FLAG = 'merged-categories-2'
 /** Insurance goes with what it covers. */
 const insured = (text: string) => (/health|dental|medical|vision/i.test(text) ? 'health' : /home|house|renter/i.test(text) ? 'housing' : 'transport')
 
+/** A default name changed after the move, applied whether or not the move has run. */
+function renameOps(db: DB): Op[] {
+  const shop = db.accounts.get('shopping')
+  return shop?.name === 'Shopping and fun' ? [{ c: 'accounts', id: 'shopping', v: { ...shop, name: 'Entertainment and shopping' } }] : []
+}
+
 export function mergeOps(db: DB): Op[] {
-  if (setting(db, FLAG, false)) return []
+  if (setting(db, FLAG, false)) return renameOps(db)
   const old = Object.keys(MERGED).filter((id) => db.accounts.has(id) && !db.accounts.get(id)!.closed && db.accounts.has(MERGED[id]))
   const renamed = Object.entries(EARLIER).filter(([id, names]) => names.includes(String(db.accounts.get(id)?.name)))
-  if (!old.length && !renamed.length) return []
+  if (!old.length && !renamed.length) return renameOps(db)
   const to = (id: string, text = '') => (!old.includes(id) ? id : id === 'insurance' && db.accounts.has(insured(text)) ? insured(text) : MERGED[id])
   const ops: Op[] = []
 
