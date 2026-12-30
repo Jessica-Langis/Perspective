@@ -95,7 +95,7 @@ export function demoOps(today: string): Op[] {
   bill('auto', 'Shield Auto Insurance', 14200, 14, 'insurance')
   bill('carpay', 'Car loan', 42500, 20, 'transport', { kind: 'payment', liabilityId: 'car' })
   put('planned', { id: 'proptax', label: 'Property tax', categoryId: 'taxes', amount: 290000, dueDate: `${year}-04-30`, yearly: true })
-  put('planned', { id: 'trip', label: 'Family trip', categoryId: 'shopping', amount: 320000, dueDate: `${addMonths(month, 7)}-01`, yearly: false })
+  put('planned', { id: 'trip', label: 'Family trip', categoryId: 'travel', amount: 320000, dueDate: `${addMonths(month, 7)}-01`, yearly: false })
 
   put('debtTerms', { id: 'visa', accountId: 'visa', aprBp: 2399, minimum: 9000, dueDay: 26, payInFull: false })
   put('debtTerms', { id: 'car', accountId: 'car', aprBp: 649, minimum: 42500, dueDay: 20 })

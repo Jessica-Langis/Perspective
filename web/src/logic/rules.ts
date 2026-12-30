@@ -29,6 +29,9 @@ FIXED.unshift(
   { id: 'fixed-card-in', contains: '', pattern: /payment|autopay|thank you/, cardPayment: 'in', categoryId: 'transfer', priority: 0, enabled: true, source: 'fixed' })
 
 /** Well-known merchants: a first guess when the household has nothing of its own to go on. */
+const TRAVEL = /airlines?\b|alaska air|delta air|southwest air|airbnb|vrbo|marriott|hilton|hyatt|expedia|booking\.com|hotel|\binn\b/
+export const isTravel = (description: string) => TRAVEL.test(wording(description))
+
 const KNOWN: [RegExp, string][] = [
   [/uber ?eats|door ?dash|grubhub|starbucks|dunkin|mcdonald|chipotle|taco (bell|time)|chick-?fil-?a|subway|domino'?s|pizza|wendy'?s|burger|sonic drive|panda express|jack in the box|arby'?s|\bkfc\b|popeyes|dutch bros|olive garden|applebee|dairy queen|denny'?s|\bihop\b|panera|five guys|in-n-out|\btst\b|teriyaki|brewing|brewery|espresso|donuts?\b/, 'dining'],
   [/trader joe|whole foods|wholefds|kroger|\baldi\b|publix|wegmans|h-e-b|sprouts|costco|grocery|grocer\b|fred[ -]?meyer|albertsons|\bqfc\b|haggen|food ?maxx|sam'?s ?club|save ?a ?lot|food lion|\bmeijer\b|hy-?vee|ralphs|\bvons\b|super ?market|\bfoods\b|produce\b|butcher/, 'groceries'],
@@ -39,7 +42,8 @@ const KNOWN: [RegExp, string][] = [
   [/chewy|petco|pet ?smart|veterinar|\bvet (clinic|hospital)|animal (clinic|hospital)/, 'pets'],
   [/\bcvs\b|walgreens|rite ?aid|pharmacy|dental|dentist|orthodont|optical|optometr|\beye\b|clinic|hospital|medical|physician|pediatric|chiropract|therapy/, 'health'],
   [/\btarget\b|wal-?mart|wm supercenter|best ?buy|\bebay\b|\betsy\b|\bross\b|t ?j ?maxx|marshalls|kohl'?s|old navy|macy'?s|nordstrom|dollar (tree|general)|michaels|hobby lobby|barnes|\brei\b|sporting|cabela|sephora|\bulta\b|temu|shein|wayfair/, 'shopping'],
-  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema|theat(er|re)|airlines?\b|alaska air|airbnb|marriott|hilton|expedia|hotel|\binn\b|museum|ticketmaster/, 'shopping'],
+  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema|theat(er|re)|museum|ticketmaster/, 'shopping'],
+  [TRAVEL, 'travel'],
   [/\b(rent|mortgage|hoa)\b/, 'housing'],
   [/day ?care|preschool|tuition|school district|\bpta\b/, 'children'],
   [/(interest|finance) charge|overdraft|\bnsf\b|atm fee|annual fee|service (charge|fee)|late fee|\btax(es)?\b/, 'taxes'],

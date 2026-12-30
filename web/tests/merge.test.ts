@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ACCOUNTS, emptyDB, type DB, type Op } from '../src/data/model.ts'
-import { mergeOps } from '../src/logic/merge.ts'
+import { mergeOps, travelOps } from '../src/logic/merge.ts'
+import { isTravel } from '../src/logic/rules.ts'
 import { consumerDebt, loanPayment, withLoans } from '../src/logic/loans.ts'
 import { ledger, period, retainedMoves, sideTotals } from '../src/logic/spending.ts'
 
@@ -37,6 +38,17 @@ describe('the shorter category list', () => {
     run(db, mergeOps(db))
     expect(db.accounts.get('shopping')!.name).toBe('Entertainment and shopping')
     expect(mergeOps(db)).toEqual([])
+  })
+
+  it('brings Travel back once, with what was tagged or is plainly a booking', () => {
+    const db = house()
+    db.accounts.set('travel', { ...db.accounts.get('travel')!, closed: true })
+    const txn = (id: string, description: string, extra: object = {}, tags?: string[]) => db.txns.set(id, { id, date: '2026-12-01', description, ...extra, postings: [{ accountId: 'chk', amount: -10 }, { accountId: 'shopping', amount: 10, tags }] } as any)
+    txn('a', 'Sky tickets', { locked: true }, ['travel']); txn('b', 'Harbor Hotel'); txn('c', 'Harbor Hotel', { locked: true }); txn('d', 'Book Shop')
+    run(db, travelOps(db, isTravel))
+    expect(['a', 'b', 'c', 'd'].map((x) => (db.txns.get(x) as any).postings[1].accountId)).toEqual(['travel', 'travel', 'shopping', 'shopping'])
+    expect(db.accounts.get('travel')!.closed).toBe(false)
+    expect(travelOps(db, isTravel)).toEqual([])
   })
 
   it('does nothing for a new household', () => {

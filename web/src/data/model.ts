@@ -26,14 +26,14 @@ export const OPENING = 'opening-balances'
 /** Money moved, such as into savings kept elsewhere: neither spending, income nor saving. */
 export const TRANSFER = 'transfer'
 /** Categories added since the first release, which existing households are given. */
-export const LATER = [TRANSFER, 'student-loans', 'pets']
+export const LATER = [TRANSFER, 'student-loans', 'pets', 'travel']
 export const isCategory = (a?: Rec) => !!a && (a.kind === 'expense' || a.kind === 'income' || a.id === TRANSFER)
 
 const cat = (id: string, name: string, kind: 'expense' | 'income', necessity = ''): Rec => ({ id, name, kind, subtype: '', necessity, closed: false })
 export const DEFAULT_ACCOUNTS: Rec[] = [
   ...[['housing', 'Home', 'essential'], ['groceries', 'Groceries and supplies', 'essential'], ['dining', 'Dining out', 'discretionary'],
     ['transport', 'Vehicles', 'essential'], ['health', 'Health', 'essential'], ['children', 'Kids', 'essential'], ['pets', 'Pets', 'essential'],
-    ['shopping', 'Entertainment and shopping', 'discretionary'], ['subscriptions', 'Subscriptions', 'discretionary'],
+    ['shopping', 'Entertainment and shopping', 'discretionary'], ['subscriptions', 'Subscriptions', 'discretionary'], ['travel', 'Travel', 'discretionary'],
     ['student-loans', 'Student loans', 'essential'], ['taxes', 'Financial', 'essential']].map(([id, name, n]) => cat(id, name, 'expense', n)),
   cat(UNCAT_OUT, 'Uncategorized', 'expense'),
   cat('pay', 'Income', 'income'), cat('reimbursement', 'Reimbursements', 'income'),
