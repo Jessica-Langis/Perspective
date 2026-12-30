@@ -5,8 +5,14 @@ import { isCategory, list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type
 export type Rule = Rec & {
   contains: string; accountId?: string; min?: number | null; max?: number | null
   categoryId?: string; merchant?: string; projectId?: string; priority: number; enabled: boolean; except?: string[]
-  source: 'learned' | 'manual'; uses?: number
+  source: 'learned' | 'manual' | 'fixed'; uses?: number
+  /** For the fixed payees, whose bank wording runs words together. */
+  pattern?: RegExp
 }
+
+/** Payees the household always files the same way. Its own rules still come first. */
+const FIXED: Rule[] = ([['amazon', /\b(amazon|amzn)/, 'shopping'], ['youtube', /youtube/, 'entertainment'], ['paramount', /paramount/, 'entertainment'], ['ufc', /\bufc/, 'entertainment']] as const)
+  .map(([contains, pattern, categoryId]) => ({ id: `fixed-${contains}`, contains: '', pattern, categoryId, priority: 0, enabled: true, source: 'fixed' }))
 
 /** The words of a description that identify the payee. */
 export function merchantKey(description: string) {
@@ -23,6 +29,8 @@ export function matches(db: DB, r: Rule, t: Txn) {
   if (!r.enabled || r.except?.includes(t.id)) return false
   if (r.contains && !` ${norm(t.description)} `.includes(norm(r.contains))) return false
   const side = moneySide(db, t)
+  // Money out only: pay or a refund from the same name is left as it is.
+  if (r.pattern && (!r.pattern.test(t.description.toLowerCase()) || !(side && side.amount < 0))) return false
   if (r.accountId && side?.accountId !== r.accountId) return false
   const size = Math.abs(side?.amount ?? 0)
   if (r.min != null && size < r.min) return false
@@ -32,7 +40,16 @@ export function matches(db: DB, r: Rule, t: Txn) {
 
 const weight = (r: Rule) => r.priority * 1000 + (r.accountId ? 100 : 0) + (r.min != null || r.max != null ? 50 : 0) + norm(r.contains).length
 export const ranked = (db: DB) => (list(db, 'rules') as Rule[]).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id))
-export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t))
+export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t)) ?? FIXED.find((r) => matches(db, r, t))
+
+/** Entries already recorded that a fixed payee files elsewhere. Hand-set and Transfer entries stay. */
+export function fixedOps(db: DB): Op[] {
+  return (list(db, 'txns') as Txn[]).flatMap((t) => {
+    const r = t.voided || categorySide(db, t)?.accountId === 'transfer' ? undefined : ruleFor(db, t)
+    const next = r?.source === 'fixed' && db.accounts.has(r.categoryId!) ? applyRule(db, r, t) : null
+    return next ? [{ c: 'txns' as const, id: t.id, v: next }] : []
+  })
+}
 
 /** The transaction as the rule would make it, or null if nothing would change. A hand correction is never overwritten. */
 export function applyRule(db: DB, r: Rule, t: Txn): Txn | null {

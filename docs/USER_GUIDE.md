@@ -86,6 +86,12 @@ A **possible double charge** (same account, amount and payee within a day, in th
 **Delete duplicate** removes one after asking: it stops counting and stays crossed out
 in Money. **Not a duplicate** puts the warning away.
 
+## Payees always filed the same way
+
+Money paid to **Amazon** goes under Shopping; to **YouTube, Paramount or UFC** under
+Entertainment. This also moves earlier entries. A category you set by hand, or a rule
+of your own for the same payee, wins.
+
 ## Transfers
 
 Give an entry the category **Transfer** when money only moved, for example into a
