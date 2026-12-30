@@ -15,12 +15,12 @@ export type Rule = Rec & {
 }
 
 /** Payees the household always files the same way. Its own rules still come first. */
-const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)/, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
-  ['youtube', /youtube/, 'entertainment'], ['paramount', /paramount/, 'entertainment'], ['ufc', /\bufc/, 'entertainment'],
-  ['meta', /\b(meta|facebk)\b/, 'entertainment'], ['safeway', /\bsafeway/, 'groceries'],
+const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)|\b(transfer|xfer) (to|from) (sav|savings|chk|checking)\b/, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
+  ['youtube', /youtube/, 'shopping'], ['paramount', /paramount/, 'shopping'], ['ufc', /\bufc/, 'shopping'],
+  ['meta', /\b(meta|facebk)\b/, 'shopping'], ['safeway', /\bsafeway/, 'groceries'],
   ['chefstore', /chef ?'?store/, 'groceries'], ["martin's fresh", /martin'?s fresh/, 'groceries'], ['instacart', /instacart/, 'groceries'], ['winco', /\bwinco/, 'groceries'],
   ['ikea', /\bikea\b/, 'housing'], ['rudis', /\brudis\b/, 'shopping'], ['thredup', /thred ?up/, 'shopping'], ['hone', /\bhone\b/, 'health'],
-  ['prog direct', /\bprog(ressive)? direct/, 'insurance'], ['schwab', /^(?!.*charles).*\bschwab/, 'transport'], ['city of', /\bcity of\b/, 'utilities'],
+  ['prog direct', /\bprog(ressive)? direct/, 'transport'], ['schwab', /^(?!.*charles).*\bschwab/, 'transport'], ['city of', /\bcity of\b/, 'housing'],
   ['student loan', /stud(e)?nt ?l(oa)?n|\badvs ?ed|sallie ?mae/, 'student-loans']] as const)
   .map(([contains, pattern, categoryId]) => ({ id: `fixed-${contains}`, contains: '', pattern, categoryId, priority: 0, enabled: true, source: 'fixed', bothWays: categoryId === 'transfer' }))
 // The card's own statement lists what was bought, so paying it is only a transfer.
@@ -35,11 +35,12 @@ const KNOWN: [RegExp, string][] = [
   [/\b(shell|chevron|exxon|mobil|arco)\b|\buber\b|\blyft\b|parking|\btoll\b/, 'transport'],
   [/\btarget\b|wal-?mart|best ?buy|\bebay\b|\betsy\b/, 'shopping'],
   [/home depot|lowe'?s/, 'housing'],
-  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema/, 'entertainment'],
+  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema/, 'shopping'],
   [/\bcvs\b|walgreens|pharmacy|dental/, 'health'],
-  [/comcast|xfinity|verizon|t-?mobile|at&t|spectrum|pg&e|water (dept|utility)|electric/, 'utilities'],
-  [/geico|state farm|progressive|allstate/, 'insurance'],
-  [/airlines?\b|airbnb|marriott|hilton|expedia/, 'entertainment'],
+  [/comcast|xfinity|verizon|t-?mobile|at&t|spectrum|pg&e|water (dept|utility)|electric/, 'housing'],
+  [/(homeowners?|renters?) ins/, 'housing'],
+  [/geico|state farm|progressive|allstate/, 'transport'],
+  [/airlines?\b|airbnb|marriott|hilton|expedia/, 'shopping'],
   [/\b(rent|mortgage|hoa)\b/, 'housing'],
   [/\b(gym|fitness|membership|subscription)\b/, 'subscriptions'],
   [/day ?care|preschool|tuition/, 'children'],
@@ -156,5 +157,6 @@ export function suggest(db: DB, t: Txn): { categoryId: string; why: string; rule
   }
   const known = amount < 0 ? KNOWN.find(([re]) => re.test(t.description.toLowerCase())) : undefined
   if (known) return { categoryId: known[1], why: KNOWN_WHY }
-  return { categoryId: amount < 0 ? UNCAT_OUT : UNCAT_IN, why: 'Not recognised yet' }
+  // Money in is income unless something says otherwise; only spending waits to be sorted.
+  return { categoryId: amount < 0 ? UNCAT_OUT : 'pay', why: 'Not recognised yet' }
 }

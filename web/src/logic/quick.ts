@@ -18,7 +18,7 @@ export function quickDefaults(db: DB, payee: string, direction: string) {
   const before = payee.trim() ? all.find((t) => same(t.description, payee) && (moneySide(db, t)?.amount ?? 0) < 0 === out) : undefined
   const used = (before ? [before] : all).map((t) => moneySide(db, t)?.accountId).find((id) => open(db, id))
   const accountId = used ?? list(db, 'accounts').find((x) => x.subtype === 'checking' && !x.closed)?.id ?? list(db, 'accounts').find((x) => x.kind === 'asset' && !x.closed)?.id ?? ''
-  const uncategorised = out ? UNCAT_OUT : UNCAT_IN
+  const uncategorised = out ? UNCAT_OUT : 'pay'
   const guess = payee.trim() ? suggest(db, { id: '', date: '', description: payee, postings: [{ accountId, amount: out ? -1 : 1 }] } as Txn) : null
   if (guess?.rule && open(db, guess.categoryId)) return { accountId, categoryId: guess.categoryId, why: guess.why }
   const last = before && categorySide(db, before)?.accountId
@@ -35,5 +35,5 @@ export function quickTxn(db: DB, q: Quick, id: string): Txn {
   if (!accountId) throw new Error('Add an account under Money first.')
   const categoryId = q.categoryId || found.categoryId
   const amount = q.direction === 'out' ? -Math.abs(q.amount) : Math.abs(q.amount)
-  return { id, date: q.date, description: payee, locked: ![UNCAT_IN, UNCAT_OUT].includes(categoryId), postings: [{ accountId, amount }, { accountId: categoryId, amount: -amount, tags: [] }] } as Txn
+  return { id, date: q.date, description: payee, locked: ![UNCAT_IN, UNCAT_OUT, 'pay'].includes(categoryId), postings: [{ accountId, amount }, { accountId: categoryId, amount: -amount, tags: [] }] } as Txn
 }

@@ -70,7 +70,7 @@ describe('spending intelligence', () => {
     const [income, spending, retained] = snapshot(h.db, a, l, period(l, '2026-11'))
     expect([income.value, spending.value, retained.value]).toEqual([500_000, 230_000, 270_000])
     expect(spending.compare).toBe(230_000)
-    expect(breakdown(l, period(l, '2026-11'), 'category')[0]).toMatchObject({ key: 'Housing', value: 150_000 })
+    expect(breakdown(l, period(l, '2026-11'), 'category')[0]).toMatchObject({ key: 'Home', value: 150_000 })
   })
 
   it('5 an incomplete month is neither compared nor hidden', () => {
@@ -109,11 +109,11 @@ describe('spending intelligence', () => {
   it('8 a large trip counts in the total but not in habits', () => {
     const h = house(); h.ordinary()
     h.put('projects', { id: 'trip', name: 'Trip' })
-    h.spend('2026-11-18', 'Sky Airways', 300_000, 'entertainment', { projectId: 'trip' })
+    h.spend('2026-11-18', 'Sky Airways', 300_000, 'shopping', { projectId: 'trip' })
     const { a, l, insights } = read(h.db)
     expect(l.totals('2026-11')).toMatchObject({ spending: 530_000, ordinary: 230_000 })
     expect(find(insights, 'irregular-2026-11')?.impact).toBe(300_000)
-    expect(find(insights, 'change-Travel')).toBeUndefined()
+    expect(find(insights, 'change-Shopping and fun')).toBeUndefined()
     expect(picture(h.db, a, l, period(l, '2026-11')).spending).toMatch(/planned or one-off/)
   })
 
@@ -142,8 +142,8 @@ describe('spending intelligence', () => {
     h.put('txns', { id: 'lp', date: '2026-11-20', description: 'Car loan', postings: [{ accountId: 'chk', amount: -42_000 }, { accountId: 'loan', amount: 36_000 }, { accountId: 'taxes', amount: 6_000 }] })
     const { l } = read(h.db)
     const t = l.totals('2026-11')
-    expect(t).toMatchObject({ spending: 256_000, saved: 80_000, principal: 36_000 })
-    expect(t.byClass.fixed).toBe(156_000)
+    expect(t).toMatchObject({ spending: 292_000, saved: 80_000, principal: 36_000 })
+    expect(t.byClass.fixed).toBe(192_000)
   })
 
   it('14 a reduction is measured against what came before, without a budget', () => {
@@ -163,7 +163,7 @@ describe('spending intelligence', () => {
     h.ordinary()
     for (const m of MONTHS.slice(0, 6)) h.spend(`${m}-12`, 'Harbor Grill', 30_000, 'dining')
     h.spend('2026-11-13', 'Outfitters', 28_000, 'shopping')
-    expect(find(read(h.db).insights, 'swap')?.title).toBe('Dining out fell while Shopping rose')
+    expect(find(read(h.db).insights, 'swap')?.title).toBe('Dining out fell while Shopping and fun rose')
   })
 
   it('16 a cash shortage comes first', () => {
@@ -205,7 +205,7 @@ describe('spending intelligence', () => {
     const { l, insights } = read(h.db, '2027-01-04')
     expect(l.state('2026-12').state).not.toBe('complete')
     expect(l.lastComplete).toBe('2026-11')
-    expect(find(insights, 'change-Shopping')?.why).toMatch(/one large purchase/)
+    expect(find(insights, 'change-Shopping and fun')?.why).toMatch(/one large purchase/)
   })
 
   it('compares a one-off with a monthly amount as a month’s share', () => {
@@ -305,7 +305,7 @@ describe('spending intelligence', () => {
     h.put('projects', { id: 'party', name: 'Party' })
     h.spend('2026-11-14', 'Green Market', 99_000, 'groceries', { projectId: 'party' })
     const { l, insights } = read(h.db)
-    const trend = find(insights, 'trend-Groceries')!
+    const trend = find(insights, 'trend-Groceries and supplies')!
     expect(trend.scope!.current.ranges.map((r) => r.from.slice(0, 7))).toEqual(MONTHS.slice(4))
     expect(trend.scope!.earlier.ranges.map((r) => r.from.slice(0, 7))).toEqual(MONTHS.slice(1, 4))
     expect([valueOf(l, trend, 'current'), valueOf(l, trend, 'earlier')]).toEqual([90_000, 60_000])

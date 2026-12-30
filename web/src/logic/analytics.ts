@@ -1,4 +1,5 @@
 // The Explore workspace: one row per category posting. Transfers have no
+import { loanPayment } from './loans.ts'
 // category posting and receipt items describe a row without adding to it, so
 // neither can be counted twice.
 import { list, type DB, type Txn } from '../data/model.ts'
@@ -30,7 +31,12 @@ export function facts(db: DB, merchantOf: (d: string) => string, recurringNames:
     const money = t.postings.map((p) => db.accounts.get(p.accountId)).find((a) => a && (a.kind === 'asset' || a.kind === 'liability'))
     const key = merchantOf(t.description)
     const merchant = key ? key.replace(/\b\w/g, (c) => c.toUpperCase()) : t.description
-    for (const p of t.postings) {
+    // A loan payment counts in full, under what the loan is for: the principal as well
+    // as the interest.
+    const loan = loanPayment(db, t)
+    const postings = loan ? [...t.postings.filter((p) => db.accounts.get(p.accountId)?.kind !== 'expense' || p.accountId !== 'taxes'),
+      { accountId: loan.categoryId, amount: loan.amount, tags: ['loan payment'] } as (typeof t.postings)[number]] : t.postings
+    for (const p of postings) {
       const c = db.accounts.get(p.accountId)
       if (!c || (c.kind !== 'expense' && c.kind !== 'income')) continue
       const income = c.kind === 'income'
@@ -43,7 +49,7 @@ export function facts(db: DB, merchantOf: (d: string) => string, recurringNames:
         employer: employer ?? (income ? 'Other' : 'Not income'),
         // Regular pay only when something says so: the entry, a job's name, or an earlier answer for this payer.
         incomeClass: income ? t.incomeClass || (p.accountId === 'reimbursement' ? 'reimbursement' : job ? (job.supplemental ? 'supplemental' : 'baseline')
-          : told.get(key) ?? (p.accountId === 'interest-income' ? 'other' : 'unconfirmed')) : 'Not income',
+          : told.get(key) ?? (/\b(interest|dividend)/i.test(t.description) ? 'other' : 'unconfirmed')) : 'Not income',
         project: (t.projectId && db.projects.get(t.projectId)?.name) || 'No project', tags: p.tags?.join(', ') || 'No tag', recurring: rec.has(key) ? 'Recurring' : 'Other',
         documented: t.docIds?.length ? 'Documented' : 'No document', amount: income ? -p.amount : p.amount, items: p.items ?? [],
       })

@@ -86,20 +86,33 @@ A **possible double charge** (same account, amount and payee within a day, in th
 **Delete duplicate** removes one after asking: it stops counting and stays crossed out
 in Money. **Not a duplicate** puts the warning away.
 
+## Categories
+
+**Home** (rent or mortgage, utilities, home insurance, repairs), **Groceries and
+supplies**, **Dining out**, **Vehicles** (fuel, repairs, car and boat insurance and
+loans), **Health**, **Kids**, **Pets**, **Shopping and fun**, **Subscriptions**,
+**Student loans**, **Financial** (fees, taxes, interest), and **Income**,
+**Reimbursements** and **Transfer**. Use tags for anything finer. Money received that
+nothing else claims is **Income**, so check for refunds or transfers filed there.
+
+A loan payment from a bank account counts in full as spending: under Vehicles, Student
+loans or Home according to the loan account's name (or an asset linked to it),
+otherwise Financial. So put "car", "boat", "student" or "mortgage" in the name.
+
 ## Payees always filed the same way
 
-Money paid to **Amazon** goes under Shopping; to **YouTube, Paramount, UFC or Meta**
-under Entertainment; to **Safeway** under Groceries. Anything worded **online
-transfer** is Transfer, in or out. This also moves earlier entries. A category you set
-by hand, or a rule of your own for the same payee, wins. If an online transfer was
-really a payment to a person, change its category.
+Money paid to **Amazon, YouTube, Paramount, UFC or Meta** goes under Shopping and fun;
+to **Safeway** under Groceries and supplies. Anything worded **online transfer** is
+Transfer, in or out. This also moves earlier entries. A category you set by hand, or a
+rule of your own for the same payee, wins. If an online transfer was really a payment
+to a person, change its category.
 
 Paying a card (Chase, Capital One, Discover) is **Transfer**, because the card's own
 statement lists what was bought: import that statement, or the spending is not counted.
 **Student loans** covers Sallie Mae, Advs Ed and student loan wording. ChefStore,
-Martin's Fresh, Instacart and WinCo are Groceries; IKEA is Housing; Rudis is
-Shopping; ThredUp is Shopping; Hone is Health; Prog Direct is Insurance; Schwab (not
-Charles Schwab) is Transportation; "City of …" is Utilities.
+Martin's Fresh, Instacart and WinCo are Groceries and supplies; IKEA and "City of …"
+are Home; Rudis and ThredUp are Shopping and fun; Hone is Health; Prog Direct and
+Schwab (not Charles Schwab) are Vehicles.
 
 Other well-known shops are categorised too, but only when you have no rule or earlier
 habit for them, and earlier entries only if they were still Uncategorized.

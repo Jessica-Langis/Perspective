@@ -157,7 +157,7 @@ export function spendingFindings(db: DB, l: Ledger, today: string, p: Period, a:
     if (cover.gap > 0) out.push({
       id: 'dependency', level: 'watch', category: 'risk', domain: 'stability', persistent: true,
       title: `Ordinary spending needs ${money(cover.gap)} a month of extra income`,
-      why: `Regular income covered ${pct(Math.floor(cover.bp / 100) * 100)} of ordinary spending and loan principal over ${monthsText(cover.months)}. Without the extra work that gap would come from savings.${cover.unconfirmed ? ` ${money(cover.unconfirmed)} a month of deposits is not yet identified and is not counted as regular pay.` : ''}`,
+      why: `Regular income covered ${pct(Math.floor(cover.bp / 100) * 100)} of ordinary spending, loan payments included, over ${monthsText(cover.months)}. Without the extra work that gap would come from savings.${cover.unconfirmed ? ` ${money(cover.unconfirmed)} a month of deposits is not yet identified and is not counted as regular pay.` : ''}`,
       impact: cover.gap, basis: 'a month', timeframe: 'month', period: monthsText(cover.months), confidence: cover.unconfirmed ? 'low' : sure(cover.months.length),
       evidence: [['Regular income', money(cover.primary)], ['Ordinary outgoings', money(cover.outgo)], ['Extra income', money(cover.supplemental)]],
       txnIds: ids(rows), ...income,
@@ -168,7 +168,7 @@ export function spendingFindings(db: DB, l: Ledger, today: string, p: Period, a:
       out.push({
         id: 'independent', level: 'good', category: 'progress', domain: 'stability', persistent: true,
         title: 'Regular income covered ordinary spending',
-        why: `Over ${monthsText(cover.months)} regular income covered ordinary spending and loan principal. ${claims.length ? `The extra ${money(cover.supplemental)} a month is not all spare: ${claims.join(', and ')}.` : `Extra income of ${money(cover.supplemental)} a month was not needed for it.`}`,
+        why: `Over ${monthsText(cover.months)} regular income covered ordinary spending, loan payments included. ${claims.length ? `The extra ${money(cover.supplemental)} a month is not all spare: ${claims.join(', and ')}.` : `Extra income of ${money(cover.supplemental)} a month was not needed for it.`}`,
         impact: cover.supplemental, basis: 'a month', timeframe: 'month', period: monthsText(cover.months), confidence: sure(cover.months.length),
         evidence: [['Coverage', pct(Math.floor(cover.bp / 100) * 100)]], txnIds: ids(rows), ...income,
       })

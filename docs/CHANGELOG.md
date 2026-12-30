@@ -1,5 +1,11 @@
 # Changelog
 
+## 30 December 2026, simpler categories (not yet published)
+
+- Eleven spending categories and one Income category; moved entries keep their old
+  category as a tag. Money received that nothing claims is Income.
+- Whole loan payments count as spending, under what the loan is for.
+
 ## 30 December 2026, bottom bar colour (not yet published)
 
 - The installed app's fixed bar colour is a neutral charcoal instead of green.

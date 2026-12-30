@@ -17,7 +17,7 @@ export type Subscription = {
   isNew: boolean; stopped: boolean
 }
 
-const NOT_CHOICES = new Set(['housing', 'insurance', 'interest', 'taxes', 'children'])
+const NOT_CHOICES = new Set(['housing', 'taxes', 'children', 'student-loans', 'transport'])
 
 type Charge = { txnId: string; date: string; amount: number }
 function cadenceOf(charges: Charge[], certain: boolean): (typeof CADENCES)[number] | null {

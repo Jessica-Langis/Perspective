@@ -1,3 +1,4 @@
+import { withLoans } from '../logic/loans.ts'
 import { byName } from '../data/model.ts'
 import { useMemo, useRef, useState } from 'react'
 import { MonthlyPreview } from '../ui/pay.tsx'
@@ -214,7 +215,7 @@ function Accounts() {
 
 function BudgetTab() {
   const { db, a, month, setMonth, store, canEdit, today } = useApp()
-  const b = a.budget
+  const b = withLoans(db, a.budget, month)
   const [editing, setEditing] = useState<any>(null)
   const openedRev = useRef<number | undefined>(undefined)
   const history = Array.from({ length: 6 }, (_, i) => addMonths(today.slice(0, 7), i - 6))

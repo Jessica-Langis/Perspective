@@ -1,20 +1,42 @@
-// The one-time move to the shorter category list. Nothing is deleted except
-// monthly targets that are added into the category that remains.
-import { list, setting, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+// The one-time move to the shorter category list. Each moved entry keeps its old
+// category as a tag. Nothing is deleted except monthly targets that are added
+// into the category that remains.
+import { DEFAULT_ACCOUNTS, list, setting, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 
-export const MERGED: Record<string, string> = { home: 'housing', clothing: 'shopping', gifts: 'shopping', travel: 'entertainment', interest: 'taxes' }
-const FLAG = 'merged-categories'
+export const MERGED: Record<string, string> = {
+  home: 'housing', utilities: 'housing', insurance: 'transport', clothing: 'shopping', gifts: 'shopping', travel: 'shopping',
+  entertainment: 'shopping', interest: 'taxes', 'other-income': 'pay', 'uncategorized-income': 'pay', 'interest-income': 'pay',
+}
+/** Names given by earlier releases, which may be replaced. A name the household chose stays. */
+const EARLIER: Record<string, string[]> = {
+  housing: ['Housing'], groceries: ['Groceries'], transport: ['Transportation'], children: ['Children'],
+  shopping: ['Shopping'], taxes: ['Taxes and fees', 'Fees and taxes'], pay: ['Pay'],
+}
+const FLAG = 'merged-categories-2'
+
+/** Insurance goes with what it covers. */
+const insured = (text: string) => (/health|dental|medical|vision/i.test(text) ? 'health' : /home|house|renter/i.test(text) ? 'housing' : 'transport')
 
 export function mergeOps(db: DB): Op[] {
+  if (setting(db, FLAG, false)) return []
   const old = Object.keys(MERGED).filter((id) => db.accounts.has(id) && !db.accounts.get(id)!.closed && db.accounts.has(MERGED[id]))
-  if (!old.length || setting(db, FLAG, false)) return []
-  const to = (id: string) => (old.includes(id) ? MERGED[id] : id)
+  const renamed = Object.entries(EARLIER).filter(([id, names]) => names.includes(String(db.accounts.get(id)?.name)))
+  if (!old.length && !renamed.length) return []
+  const to = (id: string, text = '') => (!old.includes(id) ? id : id === 'insurance' && db.accounts.has(insured(text)) ? insured(text) : MERGED[id])
   const ops: Op[] = []
 
-  for (const t of list(db, 'txns') as Txn[])
-    if (t.postings.some((p) => old.includes(p.accountId))) ops.push({ c: 'txns', id: t.id, v: { ...t, postings: t.postings.map((p) => ({ ...p, accountId: to(p.accountId) })) } })
+  for (const t of list(db, 'txns') as Txn[]) {
+    if (!t.postings.some((p) => old.includes(p.accountId))) continue
+    const postings = t.postings.map((p) => {
+      if (!old.includes(p.accountId)) return p
+      const tag = p.accountId === 'uncategorized-income' ? '' : String(db.accounts.get(p.accountId)!.name).toLowerCase()
+      return { ...p, accountId: to(p.accountId, t.description), ...(tag && !p.tags?.includes(tag) ? { tags: [...(p.tags ?? []), tag] } : {}) }
+    })
+    const interest = !t.incomeClass && t.postings.some((p) => p.accountId === 'interest-income' && old.includes(p.accountId))
+    ops.push({ c: 'txns', id: t.id, v: { ...t, postings, ...(interest ? { incomeClass: 'other' } : {}) } })
+  }
   for (const c of ['rules', 'planned', 'schedules'] as const)
-    for (const r of list(db, c)) if (old.includes(r.categoryId)) ops.push({ c, id: r.id, v: { ...r, categoryId: to(r.categoryId) } })
+    for (const r of list(db, c)) if (old.includes(r.categoryId)) ops.push({ c, id: r.id, v: { ...r, categoryId: to(r.categoryId, String(r.contains ?? r.name ?? r.label ?? '')) } })
 
   // A target holds from its month on, so each month either side changes needs the sum.
   const targets = list(db, 'targets')
@@ -32,8 +54,7 @@ export function mergeOps(db: DB): Op[] {
   }
 
   for (const id of old) ops.push({ c: 'accounts', id, v: { ...db.accounts.get(id)!, closed: true } })
-  const taxes = db.accounts.get('taxes')
-  if (taxes?.name === 'Taxes and fees') ops.push({ c: 'accounts', id: 'taxes', v: { ...taxes, name: 'Fees and taxes' } })
+  for (const [id] of renamed) ops.push({ c: 'accounts', id, v: { ...db.accounts.get(id)!, name: DEFAULT_ACCOUNTS.find((a) => a.id === id)!.name } })
   // Last, so an interrupted move is finished next time.
   ops.push({ c: 'settings', id: FLAG, v: { id: FLAG, value: true } })
   return ops

@@ -31,15 +31,12 @@ export const isCategory = (a?: Rec) => !!a && (a.kind === 'expense' || a.kind ==
 
 const cat = (id: string, name: string, kind: 'expense' | 'income', necessity = ''): Rec => ({ id, name, kind, subtype: '', necessity, closed: false })
 export const DEFAULT_ACCOUNTS: Rec[] = [
-  ...[['housing', 'Housing', 'essential'], ['utilities', 'Utilities', 'essential'], ['groceries', 'Groceries', 'essential'],
-    ['transport', 'Transportation', 'essential'], ['health', 'Health', 'essential'], ['insurance', 'Insurance', 'essential'],
-    ['children', 'Children', 'essential'], ['taxes', 'Fees and taxes', 'essential'],
-    ['dining', 'Dining out', 'discretionary'], ['shopping', 'Shopping', 'discretionary'], ['entertainment', 'Entertainment', 'discretionary'],
-    ['subscriptions', 'Subscriptions', 'discretionary'], 
-    ['student-loans', 'Student loans', 'essential'], ['pets', 'Pets', 'essential']].map(([id, name, n]) => cat(id, name, 'expense', n)),
+  ...[['housing', 'Home', 'essential'], ['groceries', 'Groceries and supplies', 'essential'], ['dining', 'Dining out', 'discretionary'],
+    ['transport', 'Vehicles', 'essential'], ['health', 'Health', 'essential'], ['children', 'Kids', 'essential'], ['pets', 'Pets', 'essential'],
+    ['shopping', 'Shopping and fun', 'discretionary'], ['subscriptions', 'Subscriptions', 'discretionary'],
+    ['student-loans', 'Student loans', 'essential'], ['taxes', 'Financial', 'essential']].map(([id, name, n]) => cat(id, name, 'expense', n)),
   cat(UNCAT_OUT, 'Uncategorized', 'expense'),
-  cat('pay', 'Pay', 'income'), cat('interest-income', 'Interest and dividends', 'income'), cat('reimbursement', 'Reimbursements', 'income'),
-  cat('other-income', 'Other income', 'income'), cat(UNCAT_IN, 'Uncategorized income', 'income'),
+  cat('pay', 'Income', 'income'), cat('reimbursement', 'Reimbursements', 'income'),
   { id: TRANSFER, name: 'Transfer', kind: 'equity', subtype: '', closed: false, necessity: '' },
   { id: OPENING, name: 'Opening balances', kind: 'equity', subtype: '', closed: false, necessity: '' },
 ]

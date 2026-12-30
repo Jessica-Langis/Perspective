@@ -4,12 +4,10 @@ import { list, UNCAT_OUT, type DB, type Txn } from '../data/model.ts'
 import { categorySide, merchantKey } from './rules.ts'
 
 const WORDS: [string, RegExp][] = [
-  ['insurance', /insurance|assurance/],
-  ['housing', /\b(rent|mortgage|hoa|lease)\b/],
-  ['utilities', /power|electric|water|sewer|gas|garbage|trash|internet|fiber|phone|mobile|wireless|utilit/],
-  ['children', /child|daycare|day care|preschool|tuition|school|nanny/],
-  ['transport', /\b(car|auto|fuel|transit|parking)\b/],
   ['health', /health|dental|medical|pharmacy|clinic|therap/],
+  ['housing', /\b(rent|mortgage|hoa|lease)\b|home ?owners?|renters|power|electric|water|sewer|\bgas\b|garbage|trash|internet|fiber|phone|mobile|wireless|utilit/],
+  ['children', /child|daycare|day care|preschool|tuition|school|nanny/],
+  ['transport', /\b(car|auto|fuel|transit|parking|boat|vehicle)\b|insurance|assurance/],
   ['subscriptions', /stream|netflix|hulu|spotify|subscription|fitness|gym|membership/],
   ['taxes', /\btax(es)?\b|dmv|license/],
 ]

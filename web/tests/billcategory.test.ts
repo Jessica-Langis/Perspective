@@ -14,12 +14,12 @@ describe('a bill category', () => {
   it('is guessed from words in the name', () => {
     const db = home()
     expect([billCategory(db, 'City Power and Water'), billCategory(db, 'Shield Auto Insurance'), billCategory(db, 'Rent'), billCategory(db, 'Zzz')])
-      .toEqual(['utilities', 'insurance', 'housing', null])
+      .toEqual(['housing', 'transport', 'housing', null])
   })
   it('follows earlier entries for the same payee first', () => {
     const db = home()
-    db.txns.set('t', { id: 't', date: '2026-12-01', description: 'Gym Water', postings: [{ accountId: 'entertainment', amount: 100 }] })
-    expect(billCategory(db, 'Gym Water')).toBe('entertainment')
+    db.txns.set('t', { id: 't', date: '2026-12-01', description: 'Gym Water', postings: [{ accountId: 'shopping', amount: 100 }] })
+    expect(billCategory(db, 'Gym Water')).toBe('shopping')
   })
   it('is required of a bill, and not of income', () => {
     const db = home()

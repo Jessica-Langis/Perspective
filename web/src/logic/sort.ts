@@ -9,13 +9,9 @@ export type Group = { id: string; name: string; key: string; way: 'in' | 'out'; 
 /** The category an unnamed entry clearly belongs to, or '' to leave it for a person. */
 export function autoCategory(db: DB, t: Txn): string {
   const amount = moneySide(db, t)?.amount ?? 0
-  const text = t.description.toLowerCase(), key = merchantKey(t.description)
   const found = suggest(db, t).categoryId
-  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found
-    : /\b(transfer|xfer)\b.*\b(sav|savings|chk|checking)\b/.test(text) ? 'transfer'
-    : amount <= 0 ? ''
-    : list(db, 'jobs').map((j) => merchantKey(String(j.employer))).some((e) => e && key.includes(e)) ? 'pay'
-    : /\b(interest|dividend)/.test(text) ? 'interest-income' : ''
+  // Money in that nothing else claims is income; money out that nothing claims is left.
+  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : ''
   const target = db.accounts.get(id)
   return target && !target.closed ? id : ''
 }
