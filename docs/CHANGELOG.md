@@ -1,5 +1,9 @@
 # Changelog
 
+## 30 December 2026, pets (not yet published)
+
+- A **Pets** category; pet shops and vets are recognised.
+
 ## 30 December 2026, system bar colour (not yet published)
 
 - The phone's status and navigation bars follow the chosen theme, where the phone

@@ -13,7 +13,7 @@ describe('the household payee list', () => {
     for (const [wording, category] of [['Payment to Chase card ending 0000', 'transfer'], ['CAPITAL ONE MOBILE PMT', 'transfer'], ['DISCOVER E-PAYMENT', 'transfer'],
       ['STUDNTLOAN', 'student-loans'], ['ADVS ED SERV', 'student-loans'], ['SALLIE MAE', 'student-loans'], ['CHEFSTORE 55', 'groceries'], ["MARTIN'S FRESH MKT", 'groceries'],
       ['INSTACART', 'groceries'], ['WINCO FOODS', 'groceries'], ['IKEA', 'home'], ['RUDIS', 'clothing'], ['THREDUP INC', 'shopping'], ['HONE HEALTH', 'health'],
-      ['PROG DIRECT INS', 'insurance'], ['LES SCHWAB TIRES', 'transport'], ['CITY OF ANYTOWN', 'utilities']])
+      ['PROG DIRECT INS', 'insurance'], ['LES SCHWAB TIRES', 'transport'], ['CITY OF ANYTOWN', 'utilities'], ['CHEWY.COM', 'pets'], ['PETSMART 12', 'pets'], ['OAK ANIMAL HOSPITAL', 'pets']])
       expect(at(wording), wording).toBe(category)
   })
 

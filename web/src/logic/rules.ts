@@ -45,6 +45,7 @@ const KNOWN: [RegExp, string][] = [
   [/day ?care|preschool|tuition/, 'children'],
   [/\b(interest|finance) charge/, 'interest'],
   [/\bdmv\b|\btax(es)?\b/, 'taxes'],
+  [/chewy|petco|pet ?smart|veterinar|\bvet (clinic|hospital)|animal (clinic|hospital)/, 'pets'],
   [/\b(cafe|coffee|restaurant|grill|bakery|diner|taqueria|sushi)\b/, 'dining'],
 ]
 const KNOWN_WHY = 'A well-known merchant'
