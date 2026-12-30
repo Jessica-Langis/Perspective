@@ -99,7 +99,7 @@ export function LineChart({ series, labels, height = 180 }: { series: { name: st
 
 export type Field = {
   k: string; label: string; type?: 'text' | 'money' | 'percent' | 'number' | 'int' | 'date' | 'month' | 'select' | 'check'
-  options?: [string, string][]; hint?: string; optional?: boolean; show?: (v: any) => boolean
+  options?: [string, string][]; more?: { label: string; options: [string, string][] }; hint?: string; optional?: boolean; show?: (v: any) => boolean
   /** A blank number means none, not unknown. Without this or `optional`, a number must be typed. */
   zero?: boolean
 }
@@ -152,7 +152,7 @@ export function Inputs({ fields, text, setText, before, bad }: { fields: Field[]
         {before?.(f.k)}
         <label className={f.type === 'check' ? 'check' : ''}>
           <span>{f.label}</span>
-          {f.type === 'select' ? <select value={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.value })}>{f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          {f.type === 'select' ? <select value={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.value })}>{f.options!.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{f.more && <optgroup label={f.more.label}>{f.more.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>}</select>
             : f.type === 'check' ? <input type="checkbox" checked={text[f.k]} onChange={(e) => setText({ ...text, [f.k]: e.target.checked })} />
               : <input type={f.type === 'date' ? 'date' : f.type === 'month' ? 'month' : 'text'} inputMode={numeric(f) ? 'decimal' : undefined}
                 value={text[f.k]} required={!f.optional && !numeric(f)} onChange={(e) => setText({ ...text, [f.k]: e.target.value })} />}

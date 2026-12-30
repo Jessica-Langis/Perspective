@@ -3,6 +3,7 @@
 ## 30 December 2026, category name (not yet published)
 
 - "Shopping and fun" is now "Entertainment and shopping".
+- Editing an entry lists accounts in their own group under the A to Z categories.
 
 ## 30 December 2026, subscriptions added by hand (not yet published)
 

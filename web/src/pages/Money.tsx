@@ -41,13 +41,12 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
   const c = old ? categorySide(db, old) : null
   const splits = old ? old.postings.filter((p) => p !== m) : []
   const isSplit = splits.length > 1
-  const counter = [...categories(db), ...options(db, ['asset', 'liability'])]
   const fields: Field[] = [
     { k: 'date', label: 'Date', type: 'date' }, { k: 'description', label: 'Description' },
     { k: 'accountId', label: 'Account', type: 'select', options: options(db, ['asset', 'liability']) },
     { k: 'direction', label: 'Money', type: 'select', options: [['out', 'Out'], ['in', 'In']] },
     { k: 'amount', label: 'Amount', type: 'money' },
-    ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: counter }]),
+    ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: categories(db), more: { label: 'Transfer to or from an account', options: options(db, ['asset', 'liability']) } }]),
     { k: 'splitId', label: 'Split part of it into', type: 'select', options: [['', 'No split'], ...options(db, ['expense', 'income'])] },
     { k: 'splitAmount', label: 'Split amount', type: 'money', optional: true, show: (v) => !!v.splitId },
     { k: 'projectId', label: 'Project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] },
