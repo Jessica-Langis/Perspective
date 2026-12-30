@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useState } from 'react'
 import { list, UNCAT_OUT, type Txn } from '../data/model.ts'
 import { addMonths, money, monthName } from '../data/format.ts'
@@ -8,7 +9,7 @@ import { targetOps, targetNow } from '../logic/targets.ts'
 /** Every category on one sheet. A box left blank is not changed. */
 export function UsualSpending({ onClose }: { onClose: () => void }) {
   const { db, store, month, today, say } = useApp()
-  const [rows] = useState(() => list(db, 'accounts').filter((x) => x.kind === 'expense' && !x.closed && x.id !== UNCAT_OUT))
+  const [rows] = useState(() => byName(list(db, 'accounts')).filter((x) => x.kind === 'expense' && !x.closed && x.id !== UNCAT_OUT))
   const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((c) => { const t = targetNow(db, c.id, month); return [c.id, t ? String(t.amount / 100) : ''] })))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)

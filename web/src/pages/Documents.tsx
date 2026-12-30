@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../ui/app.tsx'
 import { Card, Table, Sheet, Stat, Empty, Form, Tabs, Fold, type Field } from '../ui/kit.tsx'
@@ -326,7 +327,7 @@ export function Rules() {
   const { db, store, canEdit, run } = useApp()
   const [editing, setEditing] = useState<Rule | null>(null)
   const unchanged = () => assertUnchanged(store.db, 'rules', editing!.id, editing!._rev)
-  const categories = list(db, 'accounts').filter(isCategory).map((a): [string, string] => [a.id, a.name])
+  const categories = byName(list(db, 'accounts')).filter(isCategory).map((a): [string, string] => [a.id, a.name])
   const rows = ranked(db)
   return (
     <>

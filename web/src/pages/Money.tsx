@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useMemo, useRef, useState } from 'react'
 import { MonthlyPreview } from '../ui/pay.tsx'
 import { Waterfall } from '../ui/monthly.tsx'
@@ -21,8 +22,8 @@ import { safeId } from '../logic/insights.ts'
 import { extraPay, hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
-const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
-const categories = (db: DB): [string, string][] => list(db, 'accounts').filter((x) => isCategory(x) && !x.closed).map((x) => [x.id, x.name])
+const options = (db: DB, kinds: string[]): [string, string][] => byName(list(db, 'accounts')).filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
+const categories = (db: DB): [string, string][] => byName(list(db, 'accounts')).filter((x) => isCategory(x) && !x.closed).map((x) => [x.id, x.name])
 
 function view(db: DB, t: Txn) {
   const m = moneySide(db, t), c = categorySide(db, t)

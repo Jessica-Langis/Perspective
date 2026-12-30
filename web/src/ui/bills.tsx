@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useState } from 'react'
 import { list, uid, type DB } from '../data/model.ts'
 import { saveOps } from '../logic/entry.ts'
@@ -8,7 +9,7 @@ import { billCategory } from '../logic/billcategory.ts'
 export const EVERY: [string, string][] = [['month', 'Monthly'], ['week', 'Weekly'], ['twoWeeks', 'Every two weeks'], ['twiceMonth', 'Twice a month'], ['quarter', 'Quarterly'], ['halfYear', 'Twice a year'], ['year', 'Yearly'], ['once', 'Once']]
 const KINDS: [string, string][] = [['bill', 'Bill'], ['income', 'Income'], ['payment', 'Card or loan payment']]
 
-const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
+const options = (db: DB, kinds: string[]): [string, string][] => byName(list(db, 'accounts')).filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
 
 export const billFields = (db: DB): Field[] => [
   { k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: KINDS }, { k: 'every', label: 'How often', type: 'select', options: EVERY },

@@ -1,5 +1,13 @@
 # Changelog
 
+## 30 December 2026, bottom bar colour (not yet published)
+
+- The installed app's fixed bar colour is a neutral charcoal instead of green.
+
+## 30 December 2026, categories A to Z (not yet published)
+
+- Category lists to pick from are in alphabetical order.
+
 ## 30 December 2026, pets (not yet published)
 
 - A **Pets** category; pet shops and vets are recognised.

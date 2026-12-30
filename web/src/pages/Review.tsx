@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { addDays, money, monthName, dateText } from '../data/format.ts'
 import { list, type Txn } from '../data/model.ts'
@@ -29,7 +30,7 @@ function NewEntries() {
 function Unnamed() {
   const { db, store, canEdit, run } = useApp()
   const rows = uncategorised(db)
-  const choices = (t: Txn) => list(db, 'accounts').filter((x) => (x.kind === ((moneySide(db, t)?.amount ?? 0) > 0 ? 'income' : 'expense') || x.id === 'transfer') && !x.closed && !x.id.startsWith('uncategorized'))
+  const choices = (t: Txn) => byName(list(db, 'accounts')).filter((x) => (x.kind === ((moneySide(db, t)?.amount ?? 0) > 0 ? 'income' : 'expense') || x.id === 'transfer') && !x.closed && !x.id.startsWith('uncategorized'))
   const paysDebt = (t: Txn) => ((moneySide(db, t)?.amount ?? 0) < 0 && db.accounts.get(moneySide(db, t)!.accountId)?.kind === 'asset' ? debtsOwed(db) : [])
   const name = (t: Txn, categoryId: string) => {
     const ops = categoriseOps(store.db, t.id, categoryId)
