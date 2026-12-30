@@ -26,15 +26,15 @@ describe('payees always filed the same way', () => {
     for (const [wording, category] of [['META PLATFORMS', 'entertainment'], ['SAFEWAY #1234', 'groceries'], ['STARBUCKS 99', 'dining'], ['UBER *EATS', 'dining'], ['UBER TRIP', 'transport']])
       expect(suggest(db, txn('x', wording)).categoryId, wording).toBe(category)
     expect(suggest(db, txn('x', 'Metals supply')).categoryId).toBe('uncategorized-expense')
-    for (const i of ['1', '2']) db.txns.set(i, txn(i, 'Starbucks', -500, 'gifts'))
-    expect(suggest(db, txn('x', 'Starbucks')).categoryId).toBe('gifts')
+    for (const i of ['1', '2']) db.txns.set(i, txn(i, 'Starbucks', -500, 'health'))
+    expect(suggest(db, txn('x', 'Starbucks')).categoryId).toBe('health')
     db.txns.set('u', txn('u', 'Chevron'))
     expect(fixedOps(db).map((o) => o.id)).toEqual(['u'])
   })
 
   it('moves earlier entries once, leaving hand-set ones and the household rules', () => {
     const { db, txn } = house()
-    for (const t of [txn('a', 'Amazon', -1000, 'groceries'), txn('b', 'Amazon', -1000, 'gifts', { locked: true }), txn('c', 'UFC', -1000, 'transfer'), txn('d', 'YouTube TV', -1000, 'subscriptions')]) db.txns.set(t.id, t)
+    for (const t of [txn('a', 'Amazon', -1000, 'groceries'), txn('b', 'Amazon', -1000, 'health', { locked: true }), txn('c', 'UFC', -1000, 'transfer'), txn('d', 'YouTube TV', -1000, 'subscriptions')]) db.txns.set(t.id, t)
     db.rules.set('r', { id: 'r', contains: 'youtube', categoryId: 'subscriptions', priority: 1, enabled: true, source: 'manual' })
     const ops = fixedOps(db)
     expect(ops.map((o) => o.id)).toEqual(['a'])

@@ -26,7 +26,7 @@ const bring = (db: DB, text: string, into = 'chk', notDebt = new Set<number>()) 
   const rows = previewImport(db, into, text, mapping, new Set(), notDebt)
   return { rows, ops: importOps(db, into, 'bank.csv', rows, '', mapping, '2026-12-28') }
 }
-const interest = (db: DB) => [...db.txns.values()].flatMap((t: any) => t.postings).filter((p: any) => p.accountId === 'interest').reduce((n: number, p: any) => n + p.amount, 0)
+const interest = (db: DB) => [...db.txns.values()].flatMap((t: any) => t.postings).filter((p: any) => p.accountId === 'taxes').reduce((n: number, p: any) => n + p.amount, 0)
 
 describe('a loan payment on a bank statement', () => {
   it('reduces the loan by the principal and keeps the interest as spending', () => {

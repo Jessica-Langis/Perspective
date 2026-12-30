@@ -82,7 +82,10 @@ export function ledger(db: DB, a: any, today: string) {
     const key = merchantKey(t.description)
     const bill = bills.find((b) => (b.key && b.key === key) || (b.categoryId === f.categoryId && Math.abs(f.amount - b.amount) <= b.amount / 10))
     if (bill) return bill.variable ? 'essential' : f.necessity === 'discretionary' ? 'recurring' : 'fixed'
-    if (fixedCategories.has(f.categoryId)) return 'fixed'
+    // Interest inside a loan payment is as fixed as the payment.
+    if (f.categoryId === 'taxes' && t.postings.some((p) => db.accounts.get(p.accountId)?.subtype === 'loan')) return 'fixed'
+    // Housing also holds furniture and repairs, which are only fixed when they repeat.
+    if (fixedCategories.has(f.categoryId) && (f.categoryId !== 'housing' || planned.has(key))) return 'fixed'
     if (f.categoryId === 'subscriptions' || (f.necessity === 'discretionary' && planned.has(key))) return 'recurring'
     return f.necessity === 'essential' ? 'essential' : f.necessity === 'discretionary' ? 'lifestyle' : 'unclassified'
   }

@@ -31,7 +31,7 @@ export function demoOps(today: string): Op[] {
 
   const shops: [string, string, number, number, number][] = [
     ['Green Valley Market', 'groceries', 6200, 14800, 6], ['Corner Cafe', 'dining', 900, 3400, 5], ['Harbor Grill', 'dining', 4200, 9800, 2],
-    ['Fuel Stop 114', 'transport', 3800, 6200, 3], ['Maple Hardware', 'home', 1800, 16500, 1], ['Riverside Pharmacy', 'health', 1200, 5200, 2],
+    ['Fuel Stop 114', 'transport', 3800, 6200, 3], ['Maple Hardware', 'housing', 1800, 16500, 1], ['Riverside Pharmacy', 'health', 1200, 5200, 2],
     ['Northside Outfitters', 'shopping', 2500, 11800, 2], ['Cinema Nine', 'entertainment', 2200, 4800, 1],
   ]
   for (let i = -8; i <= 0; i++) {
@@ -55,7 +55,7 @@ export function demoOps(today: string): Op[] {
     txn(d(24), 'Transfer to savings', 'chk', -80000, 'sav')
     txn(d(26), 'Card payment thank you', 'chk', -(138000 + Math.round(rand() * 20000)), 'visa')
   }
-  txn(addDays(today, -40), 'Maple Hardware cabinet order', 'visa', -186000, 'home', { projectId: 'kitchen' })
+  txn(addDays(today, -40), 'Maple Hardware cabinet order', 'visa', -186000, 'housing', { projectId: 'kitchen' })
   const receipt = ops.find((o) => o.c === 'txns' && o.v?.description === 'Green Valley Market')!.v!
   receipt.postings[1].items = [{ name: 'Milk 1 gal', amount: 429 }, { name: 'Coffee beans 2 lb', amount: 1699 }, { name: 'Eggs 18 ct', amount: 549 }]
   receipt.docIds = ['demo-receipt']
@@ -83,7 +83,7 @@ export function demoOps(today: string): Op[] {
   put('taxItems', { id: 'tax1', label: 'Balance due with the return', dueDate: `${year}-04-15`, amount: 320000, paid: 0 })
 
   const target = (c: string, amount: number) => put('targets', { id: `${c}|`, categoryId: c, fromMonth: '', amount, strict: false, carryover: false })
-  ;[['groceries', 90000], ['dining', 35000], ['transport', 65000], ['shopping', 25000], ['entertainment', 10000], ['subscriptions', 9000], ['utilities', 34000], ['health', 15000], ['home', 30000]].forEach(([c, a]) => target(c as string, a as number))
+  ;[['groceries', 90000], ['dining', 35000], ['transport', 65000], ['shopping', 25000], ['entertainment', 10000], ['subscriptions', 9000], ['utilities', 34000], ['health', 15000]].forEach(([c, a]) => target(c as string, a as number))
   set('budgetSettings', { startMonth: start, floor: 150000, otherReserved: 0, ceiling: null })
 
   const next = addMonths(month, 1)
@@ -95,7 +95,7 @@ export function demoOps(today: string): Op[] {
   bill('auto', 'Shield Auto Insurance', 14200, 14, 'insurance')
   bill('carpay', 'Car loan', 42500, 20, 'transport', { kind: 'payment', liabilityId: 'car' })
   put('planned', { id: 'proptax', label: 'Property tax', categoryId: 'taxes', amount: 290000, dueDate: `${year}-04-30`, yearly: true })
-  put('planned', { id: 'trip', label: 'Family trip', categoryId: 'travel', amount: 320000, dueDate: `${addMonths(month, 7)}-01`, yearly: false })
+  put('planned', { id: 'trip', label: 'Family trip', categoryId: 'entertainment', amount: 320000, dueDate: `${addMonths(month, 7)}-01`, yearly: false })
 
   put('debtTerms', { id: 'visa', accountId: 'visa', aprBp: 2399, minimum: 9000, dueDay: 26, payInFull: false })
   put('debtTerms', { id: 'car', accountId: 'car', aprBp: 649, minimum: 42500, dueDay: 20 })

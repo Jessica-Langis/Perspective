@@ -24,17 +24,16 @@ export const OPENING = 'opening-balances'
 /** Money moved, such as into savings kept elsewhere: neither spending, income nor saving. */
 export const TRANSFER = 'transfer'
 /** Categories added since the first release, which existing households are given. */
-export const LATER = [TRANSFER, 'clothing', 'student-loans', 'pets']
+export const LATER = [TRANSFER, 'student-loans', 'pets']
 export const isCategory = (a?: Rec) => !!a && (a.kind === 'expense' || a.kind === 'income' || a.id === TRANSFER)
 
 const cat = (id: string, name: string, kind: 'expense' | 'income', necessity = ''): Rec => ({ id, name, kind, subtype: '', necessity, closed: false })
 export const DEFAULT_ACCOUNTS: Rec[] = [
   ...[['housing', 'Housing', 'essential'], ['utilities', 'Utilities', 'essential'], ['groceries', 'Groceries', 'essential'],
     ['transport', 'Transportation', 'essential'], ['health', 'Health', 'essential'], ['insurance', 'Insurance', 'essential'],
-    ['children', 'Children', 'essential'], ['taxes', 'Taxes and fees', 'essential'], ['interest', 'Interest charges', 'essential'],
+    ['children', 'Children', 'essential'], ['taxes', 'Fees and taxes', 'essential'],
     ['dining', 'Dining out', 'discretionary'], ['shopping', 'Shopping', 'discretionary'], ['entertainment', 'Entertainment', 'discretionary'],
-    ['subscriptions', 'Subscriptions', 'discretionary'], ['travel', 'Travel', 'discretionary'], ['home', 'Home improvement', 'discretionary'],
-    ['gifts', 'Gifts and giving', 'discretionary'], ['clothing', 'Clothing', 'discretionary'],
+    ['subscriptions', 'Subscriptions', 'discretionary'], 
     ['student-loans', 'Student loans', 'essential'], ['pets', 'Pets', 'essential']].map(([id, name, n]) => cat(id, name, 'expense', n)),
   cat(UNCAT_OUT, 'Uncategorized', 'expense'),
   cat('pay', 'Pay', 'income'), cat('interest-income', 'Interest and dividends', 'income'), cat('reimbursement', 'Reimbursements', 'income'),
