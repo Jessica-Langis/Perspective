@@ -4,7 +4,7 @@
 import { DEFAULT_ACCOUNTS, list, setting, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 
 export const MERGED: Record<string, string> = {
-  home: 'housing', utilities: 'housing', insurance: 'transport', clothing: 'shopping', gifts: 'shopping', travel: 'shopping',
+  home: 'housing', utilities: 'housing', insurance: 'transport', clothing: 'shopping', gifts: 'shopping',
   entertainment: 'shopping', interest: 'taxes', 'other-income': 'pay', 'uncategorized-income': 'pay', 'interest-income': 'pay',
 }
 /** Names given by earlier releases, which may be replaced. A name the household chose stays. */
@@ -63,5 +63,19 @@ export function mergeOps(db: DB): Op[] {
   for (const [id] of renamed) ops.push({ c: 'accounts', id, v: { ...db.accounts.get(id)!, name: DEFAULT_ACCOUNTS.find((a) => a.id === id)!.name } })
   // Last, so an interrupted move is finished next time.
   ops.push({ c: 'settings', id: FLAG, v: { id: FLAG, value: true } })
+  return ops
+}
+
+/** Travel was folded into shopping and is a category of its own again. Once: what
+ * was tagged when it moved, and travel bookings nobody filed by hand, go back. */
+export function travelOps(db: DB, booking: (description: string) => boolean): Op[] {
+  const travel = db.accounts.get('travel')
+  if (!travel?.closed || setting(db, 'travel-restored', false)) return []
+  const ops: Op[] = [{ c: 'accounts', id: 'travel', v: { ...travel, closed: false, necessity: 'discretionary' } }]
+  for (const t of list(db, 'txns') as Txn[]) {
+    const back = t.postings.some((p) => p.accountId === 'shopping' && (p.tags?.includes('travel') || (!t.locked && booking(t.description))))
+    if (back) ops.push({ c: 'txns', id: t.id, v: { ...t, postings: t.postings.map((p) => (p.accountId === 'shopping' ? { ...p, accountId: 'travel' } : p)) } })
+  }
+  ops.push({ c: 'settings', id: 'travel-restored', v: { id: 'travel-restored', value: true } })
   return ops
 }

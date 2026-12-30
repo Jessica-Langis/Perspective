@@ -1,5 +1,9 @@
 # Changelog
 
+## 30 December 2026, Travel (not yet published)
+
+- **Travel** is a category again; entries tagged travel and plain bookings move back.
+
 ## 30 December 2026, category name (not yet published)
 
 - "Shopping and fun" is now "Entertainment and shopping".

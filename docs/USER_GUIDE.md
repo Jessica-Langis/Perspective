@@ -90,7 +90,7 @@ in Money. **Not a duplicate** puts the warning away.
 
 **Home** (rent or mortgage, utilities, home insurance, repairs), **Groceries and
 supplies**, **Dining out**, **Vehicles** (fuel, repairs, car and boat insurance and
-loans), **Health**, **Kids**, **Pets**, **Entertainment and shopping**, **Subscriptions**,
+loans), **Health**, **Kids**, **Pets**, **Entertainment and shopping**, **Subscriptions**, **Travel**,
 **Student loans**, **Financial** (fees, taxes, interest), and **Income**,
 **Reimbursements** and **Transfer**. Use tags for anything finer. Money received that
 nothing else claims is **Income**, so check for refunds or transfers filed there.
