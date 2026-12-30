@@ -1,6 +1,6 @@
 // Household rules learned from corrections. Deterministic: a rule applies when
 // every condition holds; the highest priority, then most specific, wins.
-import { isCategory, list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+import { DEFAULT_ACCOUNTS, isCategory, list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 
 export type Rule = Rec & {
   contains: string; accountId?: string; min?: number | null; max?: number | null
@@ -10,13 +10,23 @@ export type Rule = Rec & {
   pattern?: RegExp
   /** Fixed payees that apply to money in as well. */
   bothWays?: boolean
+  /** A card payment: from a bank account going out, or arriving on the card. */
+  cardPayment?: 'out' | 'in'
 }
 
 /** Payees the household always files the same way. Its own rules still come first. */
 const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)/, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
   ['youtube', /youtube/, 'entertainment'], ['paramount', /paramount/, 'entertainment'], ['ufc', /\bufc/, 'entertainment'],
-  ['meta', /\b(meta|facebk)\b/, 'entertainment'], ['safeway', /\bsafeway/, 'groceries']] as const)
+  ['meta', /\b(meta|facebk)\b/, 'entertainment'], ['safeway', /\bsafeway/, 'groceries'],
+  ['chefstore', /chef ?'?store/, 'groceries'], ["martin's fresh", /martin'?s fresh/, 'groceries'], ['instacart', /instacart/, 'groceries'], ['winco', /\bwinco/, 'groceries'],
+  ['ikea', /\bikea\b/, 'home'], ['rudis', /\brudis\b/, 'clothing'], ['thredup', /thred ?up/, 'shopping'], ['hone', /\bhone\b/, 'health'],
+  ['prog direct', /\bprog(ressive)? direct/, 'insurance'], ['schwab', /^(?!.*charles).*\bschwab/, 'transport'], ['city of', /\bcity of\b/, 'utilities'],
+  ['student loan', /stud(e)?nt ?l(oa)?n|\badvs ?ed|sallie ?mae/, 'student-loans']] as const)
   .map(([contains, pattern, categoryId]) => ({ id: `fixed-${contains}`, contains: '', pattern, categoryId, priority: 0, enabled: true, source: 'fixed', bothWays: categoryId === 'transfer' }))
+// The card's own statement lists what was bought, so paying it is only a transfer.
+FIXED.unshift(
+  { id: 'fixed-card-out', contains: '', pattern: /payment to chase|chase (credit )?card|chase .*(e-?pay|autopay|payment)|capital ?one|\bdiscover\b/, cardPayment: 'out', categoryId: 'transfer', priority: 0, enabled: true, source: 'fixed' },
+  { id: 'fixed-card-in', contains: '', pattern: /payment|autopay|thank you/, cardPayment: 'in', categoryId: 'transfer', priority: 0, enabled: true, source: 'fixed' })
 
 /** Well-known merchants: a first guess when the household has nothing of its own to go on. */
 const KNOWN: [RegExp, string][] = [
@@ -55,7 +65,11 @@ export function matches(db: DB, r: Rule, t: Txn) {
   if (r.contains && !` ${norm(t.description)} `.includes(norm(r.contains))) return false
   const side = moneySide(db, t)
   // Money out only: pay or a refund from the same name is left as it is.
-  if (r.pattern && (!r.pattern.test(t.description.toLowerCase()) || !(side && (r.bothWays || side.amount < 0)))) return false
+  if (r.cardPayment) {
+    const account = side && db.accounts.get(side.accountId)
+    if (!r.pattern!.test(t.description.toLowerCase())) return false
+    if (r.cardPayment === 'out' ? !(side && side.amount < 0 && account?.kind === 'asset') : !(side && side.amount > 0 && account?.subtype === 'creditCard')) return false
+  } else if (r.pattern && (!r.pattern.test(t.description.toLowerCase()) || !(side && (r.bothWays || side.amount < 0)))) return false
   if (r.accountId && side?.accountId !== r.accountId) return false
   const size = Math.abs(side?.amount ?? 0)
   if (r.min != null && size < r.min) return false
@@ -65,7 +79,16 @@ export function matches(db: DB, r: Rule, t: Txn) {
 
 const weight = (r: Rule) => r.priority * 1000 + (r.accountId ? 100 : 0) + (r.min != null || r.max != null ? 50 : 0) + norm(r.contains).length
 export const ranked = (db: DB) => (list(db, 'rules') as Rule[]).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id))
-export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t)) ?? FIXED.find((r) => matches(db, r, t))
+export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t)) ?? fixedFor(db, t)
+
+/** The fixed payee, pointed at the household's own category of that name if it has one instead. */
+function fixedFor(db: DB, t: Txn): Rule | undefined {
+  const r = FIXED.find((x) => matches(db, x, t))
+  if (!r || db.accounts.has(r.categoryId!)) return r
+  const name = DEFAULT_ACCOUNTS.find((a) => a.id === r.categoryId)?.name.toLowerCase()
+  const own = list(db, 'accounts').find((a) => String(a.name).toLowerCase() === name)
+  return own ? { ...r, categoryId: own.id } : undefined
+}
 
 /** Entries already recorded that a fixed payee files elsewhere, and uncategorised ones at a
  * well-known merchant. Hand-set and Transfer entries stay. */
