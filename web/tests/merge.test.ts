@@ -30,6 +30,15 @@ describe('the shorter category list', () => {
     expect(mergeOps(db)).toEqual([])
   })
 
+  it('renames the earlier default even after the move has run', () => {
+    const db = house()
+    db.settings.set('merged-categories-2', { id: 'merged-categories-2', value: true } as any)
+    db.accounts.set('shopping', { ...db.accounts.get('shopping')!, name: 'Shopping and fun' })
+    run(db, mergeOps(db))
+    expect(db.accounts.get('shopping')!.name).toBe('Entertainment and shopping')
+    expect(mergeOps(db)).toEqual([])
+  })
+
   it('does nothing for a new household', () => {
     expect(mergeOps(house())).toEqual([])
   })

@@ -90,7 +90,7 @@ in Money. **Not a duplicate** puts the warning away.
 
 **Home** (rent or mortgage, utilities, home insurance, repairs), **Groceries and
 supplies**, **Dining out**, **Vehicles** (fuel, repairs, car and boat insurance and
-loans), **Health**, **Kids**, **Pets**, **Shopping and fun**, **Subscriptions**,
+loans), **Health**, **Kids**, **Pets**, **Entertainment and shopping**, **Subscriptions**,
 **Student loans**, **Financial** (fees, taxes, interest), and **Income**,
 **Reimbursements** and **Transfer**. Use tags for anything finer. Money received that
 nothing else claims is **Income**, so check for refunds or transfers filed there.
@@ -101,7 +101,7 @@ otherwise Financial. So put "car", "boat", "student" or "mortgage" in the name.
 
 ## Payees always filed the same way
 
-Money paid to **Amazon, YouTube, Paramount, UFC or Meta** goes under Shopping and fun;
+Money paid to **Amazon, YouTube, Paramount, UFC or Meta** goes under Entertainment and shopping;
 to **Safeway** under Groceries and supplies. Anything worded **online transfer** is
 Transfer, in or out. This also moves earlier entries. A category you set by hand, or a
 rule of your own for the same payee, wins. If an online transfer was really a payment
@@ -111,7 +111,7 @@ Paying a card (Chase, Capital One, Discover) is **Transfer**, because the card's
 statement lists what was bought: import that statement, or the spending is not counted.
 **Student loans** covers Sallie Mae, Advs Ed and student loan wording. ChefStore,
 Martin's Fresh, Instacart and WinCo are Groceries and supplies; IKEA and "City of …"
-are Home; Rudis and ThredUp are Shopping and fun; Hone is Health; Prog Direct and
+are Home; Rudis and ThredUp are Entertainment and shopping; Hone is Health; Prog Direct and
 Schwab (not Charles Schwab) are Vehicles.
 
 Other well-known shops are categorised too, but only when you have no rule or earlier
