@@ -1,5 +1,10 @@
 # Changelog
 
+## 30 December 2026, transfer category (not yet published)
+
+- **Transfer** category for money moved, such as into savings: it counts as neither
+  spending, income nor savings.
+
 ## 30 December 2026, subscriptions (not yet published)
 
 - Money → Subscriptions lists repeating charges that are a choice, what they cost a

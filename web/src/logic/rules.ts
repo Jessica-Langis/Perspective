@@ -1,6 +1,6 @@
 // Household rules learned from corrections. Deterministic: a rule applies when
 // every condition holds; the highest priority, then most specific, wins.
-import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+import { isCategory, list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 
 export type Rule = Rec & {
   contains: string; accountId?: string; min?: number | null; max?: number | null
@@ -17,7 +17,7 @@ export function merchantKey(description: string) {
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim()
 
 export const moneySide = (db: DB, t: Txn) => t.postings.find((p) => ['asset', 'liability'].includes(db.accounts.get(p.accountId)?.kind))
-export const categorySide = (db: DB, t: Txn) => t.postings.find((p) => ['expense', 'income'].includes(db.accounts.get(p.accountId)?.kind))
+export const categorySide = (db: DB, t: Txn) => t.postings.find((p) => isCategory(db.accounts.get(p.accountId)))
 
 export function matches(db: DB, r: Rule, t: Txn) {
   if (!r.enabled || r.except?.includes(t.id)) return false

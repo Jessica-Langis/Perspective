@@ -97,7 +97,7 @@ export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(
   const seen = new Map<string, Txn>()
   for (const t of recent) {
     const side = moneySide(db, t)
-    if (!side || side.amount >= 0 || !categorySide(db, t)) continue
+    if (!side || side.amount >= 0 || !categorySide(db, t) || categorySide(db, t)!.accountId === 'transfer') continue
     const key = `${side.accountId}|${side.amount}|${merchantKey(t.description)}`
     const other = seen.get(key)
     if (other && dayGap(other.date, t.date) <= 1) add({ id: `dup-${t.id}`, level: 'act', title: `Possible double charge: ${t.description}`, why: `The same amount appears on ${other.date} and ${t.date}.`,

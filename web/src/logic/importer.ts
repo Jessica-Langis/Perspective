@@ -46,7 +46,7 @@ const counterpart = (db: DB, accountId: string, amount: number, date: string, us
     const side = moneySide(db, t)
     const other = categorySide(db, t)
     return !!side && !!other && side.accountId !== accountId && side.amount === -amount && Math.abs(dayGap(t.date, date)) <= 4 &&
-      /transfer|xfer|payment|autopay|online pmt|thank you/i.test(t.description)
+      (other.accountId === 'transfer' || /transfer|xfer|payment|autopay|online pmt|thank you/i.test(t.description))
   })
 
 /** A transfer already recorded from the other account's statement. */

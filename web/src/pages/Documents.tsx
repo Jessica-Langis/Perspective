@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../ui/app.tsx'
 import { Card, Table, Sheet, Stat, Empty, Form, Tabs, Fold, type Field } from '../ui/kit.tsx'
 import { money, monthName, addDays, dateText } from '../data/format.ts'
-import { list, uid, type Rec, type Txn } from '../data/model.ts'
+import { isCategory, list, uid, type Rec, type Txn } from '../data/model.ts'
 import { engine } from '../engine.ts'
 import { extractFile, redactedCopy, type Extracted } from '../logic/extract.ts'
 import { DOC_TYPES, FOLDER_FOR, classify, extract, candidates, commitDocument, reverseDocument, coverage, missingFields, type DocType } from '../logic/documents.ts'
@@ -326,7 +326,7 @@ export function Rules() {
   const { db, store, canEdit, run } = useApp()
   const [editing, setEditing] = useState<Rule | null>(null)
   const unchanged = () => assertUnchanged(store.db, 'rules', editing!.id, editing!._rev)
-  const categories = list(db, 'accounts').filter((a) => a.kind === 'expense' || a.kind === 'income').map((a): [string, string] => [a.id, a.name])
+  const categories = list(db, 'accounts').filter(isCategory).map((a): [string, string] => [a.id, a.name])
   const rows = ranked(db)
   return (
     <>

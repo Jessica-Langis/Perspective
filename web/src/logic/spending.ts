@@ -413,7 +413,8 @@ export function retainedMoves(l: Ledger, ranges: Range[]) {
   const txns = new Set<string>()
   const spent = new Set(l.rows.filter((r) => inRanges(r.date, ranges)).map((r) => r.txnId))
   for (const t of list(l.db, 'txns') as Txn[]) {
-    if (t.voided || t.date > l.today || !inRanges(t.date, ranges) || t.postings.some((p) => p.accountId === 'opening-balances')) continue
+    // Opening balances and entries marked Transfer are outside income, spending and retained alike.
+    if (t.voided || t.date > l.today || !inRanges(t.date, ranges) || t.postings.some((p) => p.accountId === 'opening-balances' || p.accountId === 'transfer')) continue
     for (const p of t.postings) {
       const acct = l.db.accounts.get(p.accountId)
       if (!acct || (acct.kind !== 'asset' && acct.kind !== 'liability')) continue

@@ -12,13 +12,14 @@ import { Subscriptions } from '../ui/subscriptions.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, Fold, type Field } from '../ui/kit.tsx'
 import { money, addMonths, monthName, dateText } from '../data/format.ts'
 import { Rules } from './Documents.tsx'
-import { list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
+import { isCategory, list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
 import { categorySide, moneySide, merchantKey, preview, historyOps, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
 import { extraPay, hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
 const options = (db: DB, kinds: string[]): [string, string][] => list(db, 'accounts').filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
+const categories = (db: DB): [string, string][] => list(db, 'accounts').filter((x) => isCategory(x) && !x.closed).map((x) => [x.id, x.name])
 
 function view(db: DB, t: Txn) {
   const m = moneySide(db, t), c = categorySide(db, t)
@@ -35,7 +36,7 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
   const c = old ? categorySide(db, old) : null
   const splits = old ? old.postings.filter((p) => p !== m) : []
   const isSplit = splits.length > 1
-  const counter = options(db, ['expense', 'income', 'asset', 'liability'])
+  const counter = [...categories(db), ...options(db, ['asset', 'liability'])]
   const fields: Field[] = [
     { k: 'date', label: 'Date', type: 'date' }, { k: 'description', label: 'Description' },
     { k: 'accountId', label: 'Account', type: 'select', options: options(db, ['asset', 'liability']) },
@@ -69,7 +70,7 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     const next: Txn = { ...old, id, date: v.date, description: v.description, projectId: v.projectId, member: v.member, incomeClass: v.incomeClass, voided: v.voided,
       locked: old?.locked || recategorised || !old, postings: [{ accountId: v.accountId, amount: v.amount }, ...parts] }
     await store.apply([{ c: 'txns', id, v: next }], `${old ? 'Edit' : 'Add'} transaction`)
-    if (recategorised && merchantKey(next.description) && ['expense', 'income'].includes(db.accounts.get(v.categoryId)?.kind)) setLearn({ txn: next, categoryId: v.categoryId })
+    if (recategorised && merchantKey(next.description) && isCategory(db.accounts.get(v.categoryId))) setLearn({ txn: next, categoryId: v.categoryId })
     else onClose()
   }
 
@@ -143,10 +144,10 @@ function Transactions({ ids }: { ids: string[] }) {
       <div className="filters">
         <input type="search" placeholder="Search" aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} />
         <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}><option value="">All accounts</option>{options(db, ['asset', 'liability']).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{options(db, ['expense', 'income']).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         {!!only.length && <button className="quiet" onClick={() => setOnly([])}>Clear selection from insight</button>}
       </div>
-      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{options(db, ['expense', 'income']).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
+      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
       <Table rows={rows} keyOf={(r) => r.t.id} onRow={canEdit ? (r) => setOpen(r.t) : undefined} empty="No transactions match. Import statements under Documents."
         columns={[
           ...(canEdit ? [{ head: 'Pick', hide: !picking, cell: (r: any) => <input type="checkbox" aria-label={`Select ${r.t.description}`} checked={picked.has(r.t.id)} onClick={(e) => e.stopPropagation()} onChange={() => setPicked((s) => { const n = new Set(s); n.has(r.t.id) ? n.delete(r.t.id) : n.add(r.t.id); return n })} /> }] : []),

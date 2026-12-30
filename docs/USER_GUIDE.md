@@ -86,6 +86,13 @@ A **possible double charge** (same account, amount and payee within a day, in th
 **Delete duplicate** removes one after asking: it stops counting and stays crossed out
 in Money. **Not a duplicate** puts the warning away.
 
+## Transfers
+
+Give an entry the category **Transfer** when money only moved, for example into a
+savings account you do not track here. It is not counted as spending, income or
+savings. Accept "use for similar entries" to label later imports the same way. If both
+accounts are tracked, choosing the other account instead also keeps its balance right.
+
 ## Subscriptions
 
 Money → **Subscriptions** lists repeating charges that are a choice, highest yearly
