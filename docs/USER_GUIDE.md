@@ -140,6 +140,10 @@ Subscriptions category or a year apart. Press one to see its charges. It is work
 out from your entries, so check the list: it can miss some or include a regular
 purchase that is not a subscription.
 
+Under **Added by you**, list ones the bank line hides, such as those billed through
+Amazon. They count in the subscription totals only; the money is already in spending.
+Nothing checks them against your bank, so change or delete them yourself.
+
 ## Updating balances
 
 Home → Net worth → **Update balances**, or Money → Accounts. Fill in what you

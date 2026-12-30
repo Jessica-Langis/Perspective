@@ -8,7 +8,7 @@ import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
 import { facts } from './analytics.ts'
-import { subscriptions, summary } from './subscriptions.ts'
+import { listed, subscriptions, summary } from './subscriptions.ts'
 import { habitual, ledger, period, type Ledger, type Period, type Row, type Side } from './spending.ts'
 import { spendingFindings } from './findings.ts'
 
@@ -89,9 +89,9 @@ export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(
       action: 'Check the plan or cancel if you no longer use it.', impact: (last - before) * (r.cadence === 'yearly' ? 1 : 12), basis: 'a year, at the new price', evidence: [['Last charged', r.lastDate]], txnIds: r.rows.map((x: any) => x.txnId) })
   }
 
-  const subs = summary(subscriptions(db, today))
-  if (subs.live.length) add({ id: 'subs-total', level: 'idea', category: 'opportunity', domain: 'spending',
-    title: `${subs.live.length} subscription${subs.live.length === 1 ? '' : 's'}: ${money(subs.monthly)} a month`, why: `${money(subs.yearly)} a year. The largest: ${subs.live.slice(0, 3).map((x) => x.name).join(', ')}.`, impact: subs.yearly, basis: 'a year', evidence: [], go: SUBS })
+  const subs = summary(subscriptions(db, today), listed(db))
+  if (subs.count) add({ id: 'subs-total', level: 'idea', category: 'opportunity', domain: 'spending',
+    title: `${subs.count} subscription${subs.count === 1 ? '' : 's'}: ${money(subs.monthly)} a month`, why: `${money(subs.yearly)} a year. The largest: ${subs.names.slice(0, 3).join(', ')}.`, impact: subs.yearly, basis: 'a year', evidence: [], go: SUBS })
 
   const recent = (list(db, 'txns') as Txn[]).filter((t) => !t.voided && t.date >= addDays(today, -60)).sort((x, y) => x.date.localeCompare(y.date))
   const seen = new Map<string, Txn>()

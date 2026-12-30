@@ -1,5 +1,9 @@
 # Changelog
 
+## 30 December 2026, subscriptions added by hand (not yet published)
+
+- Money → Subscriptions → **Added by you**, for ones the bank line hides.
+
 ## 30 December 2026, consumer debt on Home (not yet published)
 
 - Home's debt figure leaves out the mortgage and vehicle loans; Wealth still shows them.
