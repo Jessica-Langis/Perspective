@@ -1,6 +1,7 @@
+import { consumerDebt, isConsumer } from './loans.ts'
 // Home's headline figures, how far each can be relied on, the household picture
 // in words, and health across separate dimensions. There is no combined score.
-import { money, pct, monthName } from '../data/format.ts'
+import { addDays, money, pct, monthName } from '../data/format.ts'
 import { list, type DB } from '../data/model.ts'
 import { differences } from './balances.ts'
 import { hasCash, hasWealth, settled } from './home.ts'
@@ -72,6 +73,12 @@ export type Health = { id: string; title: string; status: 'good' | 'improving' |
 export const HEALTH_LABEL: Record<Health['status'], string> = { good: 'On track', improving: 'Improving', watch: 'Watch', act: 'Needs attention', risk: 'At risk', unknown: 'Unknown' }
 
 /** Status and confidence in the data are separate: a good figure can rest on thin records. */
+/** Consumer debts carried at more than 8%, dearest first. */
+function dearDebts(db: DB, a: any): any[] {
+  const other = new Set(list(db, 'accounts').filter((x) => x.kind === 'liability' && !isConsumer(db, x.id)).map((x) => String(x.name)))
+  return a.plan.debts.filter((x: any) => !other.has(x.name) && x.terms && !x.terms.payInFull && x.terms.aprBp > 800).sort((x: any, y: any) => y.terms.aprBp - x.terms.aprBp)
+}
+
 export function health(db: DB, a: any, l: Ledger): Health[] {
   const d = (id: string) => a.guidance.dimensions.find((x: any) => x.id === id)
   const from = (x: any): Health['status'] => (!x || x.status === 'unknown' ? 'unknown' : x.status === 'ok' ? 'good' : x.status)
@@ -103,13 +110,12 @@ export function health(db: DB, a: any, l: Ledger): Health[] {
     confidence: conf([...gaps('Tax'), ...(db.taxItems.size ? [] : ['no tax amounts entered'])]),
   }
 
-  const debt = d('debt')
-  const now = a.plan.totalDebt as number
-  const yearAgo = debt?.inputs.find((x: any) => x.label === 'A year ago')?.value
-  const debtH: Health = { id: 'debt', title: 'Debt', status: !known ? 'unknown' : !now ? 'good' : from(debt), value: !known ? 'Unknown' : now ? `${money(now)} owed` : 'Nothing owed', confidence: conf(gaps('terms')), to: 'plan?tab=Goals and debt' }
-  if (debtH.status === 'good' && now && yearAgo && !String(yearAgo).includes('no records')) debtH.status = 'improving'
+  // Consumer debt only: the mortgage and vehicle loans are looked at under Wealth.
+  const now = consumerDebt(db, l.today).owed, then = consumerDebt(db, addDays(l.today, -365))
+  const debtH: Health = { id: 'debt', title: 'Consumer debt', status: !known ? 'unknown' : !now ? 'good' : then.recorded && now < then.owed ? 'improving' : then.recorded && now > then.owed ? 'watch' : 'good',
+    value: !known ? 'Unknown' : now ? `${money(now)} owed` : 'Nothing owed', confidence: conf(gaps('terms')), to: 'plan?tab=Goals and debt' }
   // A balance carried at a high rate is worth watching even while it falls.
-  const dear = a.plan.debts.filter((x: any) => x.terms && !x.terms.payInFull && x.terms.aprBp > 800).sort((x: any, y: any) => y.terms.aprBp - x.terms.aprBp)[0]
+  const dear = dearDebts(db, a)[0]
   if (dear && (debtH.status === 'good' || debtH.status === 'improving')) Object.assign(debtH, { status: 'watch', value: `${money(now)} owed; ${dear.name} at ${pct(dear.terms.aprBp)}` })
 
   const months = l.before(l.current, 3)

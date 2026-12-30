@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ACCOUNTS, emptyDB, type DB, type Op } from '../src/data/model.ts'
 import { mergeOps } from '../src/logic/merge.ts'
-import { loanPayment, withLoans } from '../src/logic/loans.ts'
+import { consumerDebt, loanPayment, withLoans } from '../src/logic/loans.ts'
 import { ledger, period, retainedMoves, sideTotals } from '../src/logic/spending.ts'
 
 const run = (db: DB, ops: Op[]) => ops.forEach((o) => { if (o.v) db[o.c].set(o.id, o.v as any); else db[o.c].delete(o.id) })
@@ -48,5 +48,16 @@ describe('loan payments', () => {
     expect(retainedMoves(l, p.current.ranges).lines).toEqual([{ label: 'Taken from checking and cash', value: -500 }])
     const budget = withLoans(db, { actualTotal: 100, lines: [{ categoryId: 'transport', name: 'Vehicles', actual: 0, projected: 0, target: 400, status: 'ok' }, { categoryId: 'taxes', name: 'Financial', actual: 100, projected: 100, target: 0, status: 'noTarget' }] }, '2026-12')
     expect([budget.actualTotal, budget.lines.map((x: any) => [x.name, x.actual, x.status])]).toEqual([500, [['Financial', 0, 'noTarget'], ['Vehicles', 500, 'over']]])
+  })
+})
+
+describe('consumer debt', () => {
+  it('counts cards and student loans, not the mortgage or vehicle loans', () => {
+    const db = house()
+    for (const [id, name, subtype] of [['visa', 'Home Depot card', 'creditCard'], ['stu', 'Student loan', 'loan'], ['mtg', 'Mortgage', 'loan'], ['car', 'Car loan', 'loan'], ['boat', 'Boat loan', 'loan']])
+      db.accounts.set(id, { id, name, subtype, kind: 'liability' } as any)
+    for (const [i, id] of ['visa', 'stu', 'mtg', 'car', 'boat'].entries()) db.txns.set(id, { id, date: '2026-12-01', description: 'Opening', postings: [{ accountId: id, amount: -(i + 1) * 100 }, { accountId: 'opening-balances', amount: (i + 1) * 100 }] } as any)
+    expect(consumerDebt(db, '2026-12-30')).toEqual({ owed: 300, recorded: true })
+    expect(consumerDebt(db, '2025-12-30')).toEqual({ owed: 0, recorded: false })
   })
 })

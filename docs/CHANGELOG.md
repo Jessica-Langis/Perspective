@@ -1,5 +1,9 @@
 # Changelog
 
+## 30 December 2026, consumer debt on Home (not yet published)
+
+- Home's debt figure leaves out the mortgage and vehicle loans; Wealth still shows them.
+
 ## 30 December 2026, fuller auto-sort (not yet published)
 
 - Many more merchants; store numbers stuck to a name no longer hide it; a payee seen

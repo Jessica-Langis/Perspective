@@ -38,3 +38,17 @@ export function withLoans(db: DB, budget: any, month: string) {
   }).sort((x: any, y: any) => String(x.name).localeCompare(String(y.name)))
   return { ...budget, lines, actualTotal: budget.actualTotal + [...shift.values()].reduce((a, b) => a + b, 0) }
 }
+
+/** Debt other than what the home and the vehicles are bought with. Cards always count. */
+export const isConsumer = (db: DB, accountId: string) =>
+  db.accounts.get(accountId)?.kind === 'liability' && (db.accounts.get(accountId)?.subtype !== 'loan' || !['housing', 'transport'].includes(loanCategory(db, accountId)))
+
+/** Consumer debt owed at the end of a day, and whether any was on record by then. */
+export function consumerDebt(db: DB, day: string) {
+  let owed = 0, recorded = false
+  for (const t of list(db, 'txns') as Txn[]) {
+    if (t.voided || t.date > day) continue
+    for (const p of t.postings) if (isConsumer(db, p.accountId)) { owed -= p.amount; recorded = true }
+  }
+  return { owed: Math.max(owed, 0), recorded }
+}
