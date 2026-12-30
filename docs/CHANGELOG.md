@@ -1,5 +1,11 @@
 # Changelog
 
+## 30 December 2026, duplicate entries (not yet published)
+
+- A possible double charge shows both entries line for line under Details, with
+  **Delete duplicate** (asks first, keeps the bank's copy, Undo restores) and
+  **Not a duplicate**.
+
 ## 30 December 2026, document list on phones
 
 - A long file name no longer squeezes the other columns to one letter per line.
@@ -8,7 +14,7 @@
 
 - A few days of entries are no longer multiplied up into a month's spending.
 
-## 29 December 2026, layout, phone and consistency (not yet published)
+## 29 December 2026, layout, phone and consistency
 
 - Spending comes first on Home; shorter figures; one period selector for Home.
 - Investigations keep a finding's months and filter; retained income is explained.

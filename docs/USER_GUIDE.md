@@ -81,6 +81,11 @@ where that money went. **Back to Home** returns you to the same place.
 
 **+ Add** is at the top of the page.
 
+A **possible double charge** (same account, amount and payee within a day, in the last
+60 days) appears under Needs attention. **Details** shows both entries side by side.
+**Delete duplicate** removes one after asking: it stops counting and stays crossed out
+in Money. **Not a duplicate** puts the warning away.
+
 ## Updating balances
 
 Home → Net worth → **Update balances**, or Money → Accounts. Fill in what you
