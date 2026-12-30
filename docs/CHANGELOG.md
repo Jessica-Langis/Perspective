@@ -1,5 +1,11 @@
 # Changelog
 
+## 30 December 2026, duplicate entries (not yet published)
+
+- A possible double charge shows both entries line for line under Details, with
+  **Delete duplicate** (asks first, keeps the bank's copy, Undo restores) and
+  **Not a duplicate**.
+
 ## 29 December 2026, layout, phone and consistency
 
 - Spending comes first on Home; shorter figures; one period selector for Home.

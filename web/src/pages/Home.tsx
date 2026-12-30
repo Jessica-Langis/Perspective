@@ -13,6 +13,7 @@ import { health, picture, snapshot, HEALTH_LABEL, STATE_LABEL, type Figure } fro
 import { intentions, progress, sinceMonth, stopOps, trackOps, type IntentionKind } from '../logic/intentions.ts'
 import { IncomeSpending } from '../ui/charts.tsx'
 import { Investigate, drillRoute } from '../ui/investigate.tsx'
+import { duplicatePair, removeDuplicateOps } from '../logic/duplicates.ts'
 
 const LOOK: Partial<Record<Drill['kind'], string>> = { category: 'See what drove it', merchant: 'See the payments', cls: 'See these costs', income: 'See the income' }
 const LEVEL = { act: 'Act', watch: 'Watch', idea: 'Opportunity', data: 'Missing information', good: 'Progress' }
@@ -27,6 +28,28 @@ export function useLook() {
     if (n.to.startsWith('money?ids=')) return { button: 'See entries', act: () => go(drillRoute({ kind: 'txns', key: '', month: '', finding: i.id })) }
     return { button: n.button, act: () => go(n.to) }
   }
+}
+
+/** The two entries line for line, and a way to remove the extra one. */
+function Duplicate({ ids }: { ids: string[] }) {
+  const { db, store, canEdit, run } = useApp()
+  const pair = duplicatePair(db, ids)
+  if (!pair) return null
+  const remove = () => {
+    const what = `${pair.drop.description} on ${dateText(pair.drop.date)}`
+    const warning = pair.bothImported ? '\n\nBoth came from the bank, so it may really have charged twice. Check the statement first. Importing that statement again would bring this entry back.' : ''
+    if (confirm(`Are you sure? This removes one of the two entries: ${what}. It stops counting anywhere, and Undo brings it back.${warning}`))
+      void run(() => store.apply(removeDuplicateOps(store.db, ids), 'Delete duplicate'), 'Duplicate deleted')
+  }
+  return (
+    <div className="duplicate">
+      <table className="compare wrap">
+        <thead><tr><th><span className="sr">Field</span></th><th>Keep</th><th>Delete</th></tr></thead>
+        <tbody>{pair.lines.map((x) => <tr key={x.label}><th>{x.label}{!x.same && <span className="warn"> · differs</span>}</th><td>{x.keep}</td><td>{x.drop}</td></tr>)}</tbody>
+      </table>
+      {canEdit && <button className="danger" onClick={remove}>Delete duplicate</button>}
+    </div>
+  )
 }
 
 export function InsightList({ items, limit = 6, empty = 'Nothing needs attention with the information recorded.' }: { items: Insight[]; limit?: number; empty?: string }) {
@@ -54,9 +77,10 @@ export function InsightList({ items, limit = 6, empty = 'Nothing needs attention
                 <summary>{i.confidence === 'low' ? 'Low confidence · details' : 'Details'}</summary>
                 {title === i.title ? null : <p>{friendlyDates(i.title, today)}</p>}
                 {i.action && <p><b>You could:</b> {friendlyDates(i.action, today)}</p>}
+                {i.id.startsWith('dup-') && <Duplicate ids={i.txnIds!} />}
                 {i.period && <p className="muted">Compared: {i.period}.</p>}
-                {!!i.evidence.length && <dl>{i.evidence.map(([k, v]) => <div key={k}><dt>{friendlyDates(k, today)}</dt><dd>{friendlyDates(String(v), today)}</dd></div>)}</dl>}
-                {canEdit && <div className="row"><button className="quiet" onClick={() => aside(i, 14)}>Snooze 2 weeks</button>{i.level !== 'act' && <button className="quiet" onClick={() => aside(i, null)}>Dismiss</button>}</div>}
+                {!!i.evidence.length && !i.id.startsWith('dup-') && <dl>{i.evidence.map(([k, v]) => <div key={k}><dt>{friendlyDates(k, today)}</dt><dd>{friendlyDates(String(v), today)}</dd></div>)}</dl>}
+                {canEdit && <div className="row"><button className="quiet" onClick={() => aside(i, 14)}>Snooze 2 weeks</button>{(i.level !== 'act' || i.id.startsWith('dup-')) && <button className="quiet" onClick={() => aside(i, null)}>{i.id.startsWith('dup-') ? 'Not a duplicate' : 'Dismiss'}</button>}</div>}
               </details>
               </div>
             </div>

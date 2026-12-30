@@ -210,6 +210,9 @@ button.figure { display: flex; flex-direction: column; align-items: flex-start; 
 .a-health { grid-area: health; } .a-chances { grid-area: chances; } .a-progress { grid-area: progress; }
 .where select { min-height: 36px; font-size: .88rem; }
 .reconcile { margin: .5rem 0 0; }
+.duplicate { margin: .25rem 0 .75rem; }
+.duplicate table { font-size: .82rem; margin-bottom: .5rem; table-layout: fixed; }
+.duplicate td, .duplicate th { overflow-wrap: anywhere; }
 .spend small { color: var(--soft); }
 .spend button { cursor: pointer; }
 .spend button:hover .name { text-decoration: underline; }
