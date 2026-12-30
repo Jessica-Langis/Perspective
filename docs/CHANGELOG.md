@@ -1,5 +1,10 @@
 # Changelog
 
+## 30 December 2026, auto-sort (not yet published)
+
+- Money → Activity → **Auto-sort** files every uncategorized entry that clearly belongs
+  in a category; **Sort by payee** handles the rest.
+
 ## 30 December 2026, transfer category (not yet published)
 
 - Amazon is filed under Shopping; YouTube, Paramount and UFC under Entertainment,

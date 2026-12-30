@@ -1,21 +1,42 @@
 // Unnamed entries gathered by payee, so each is named once.
-import { list, type DB, type Op, type Txn } from '../data/model.ts'
-import { categorySide, merchantKey, moneySide } from './rules.ts'
+import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Txn } from '../data/model.ts'
+import { categorySide, merchantKey, moneySide, suggest } from './rules.ts'
 import { uncategorised } from './review.ts'
 import { safeId } from './insights.ts'
 
 export type Group = { id: string; name: string; key: string; way: 'in' | 'out'; txns: Txn[]; total: number; guess: string }
 
+/** The category an unnamed entry clearly belongs to, or '' to leave it for a person. */
+export function autoCategory(db: DB, t: Txn): string {
+  const amount = moneySide(db, t)?.amount ?? 0
+  const text = t.description.toLowerCase(), key = merchantKey(t.description)
+  const found = suggest(db, t).categoryId
+  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found
+    : /\b(transfer|xfer)\b.*\b(sav|savings|chk|checking)\b/.test(text) ? 'transfer'
+    : amount <= 0 ? ''
+    : list(db, 'jobs').map((j) => merchantKey(String(j.employer))).some((e) => e && key.includes(e)) ? 'pay'
+    : /\b(interest|dividend)/.test(text) ? 'interest-income' : ''
+  const target = db.accounts.get(id)
+  return target && !target.closed ? id : ''
+}
+
+export function autoSortOps(db: DB): Op[] {
+  return uncategorised(db).flatMap((t): Op[] => {
+    const categoryId = autoCategory(db, t), side = categorySide(db, t)
+    // Not marked as set by hand, so a later correction or rule can still move it.
+    return categoryId && side ? [{ c: 'txns', id: t.id, v: { ...t, postings: t.postings.map((p) => (p === side ? { ...p, accountId: categoryId } : p)) } }] : []
+  })
+}
+
 export function sortGroups(db: DB): Group[] {
-  const employers = list(db, 'jobs').map((j) => merchantKey(String(j.employer))).filter(Boolean)
   const by = new Map<string, Group>()
   for (const t of uncategorised(db)) {
     const amount = moneySide(db, t)?.amount ?? 0
     const way = amount > 0 ? 'in' : 'out'
     const key = merchantKey(t.description)
     const id = `${way}|${key || t.id}`
-    // A deposit naming an employer is offered as pay; nothing changes until saved.
-    const g = by.get(id) ?? { id, name: t.description, key, way, txns: [], total: 0, guess: way === 'in' && employers.some((e) => key.includes(e)) ? 'pay' : '' }
+    // The likely category is offered; nothing changes until saved.
+    const g = by.get(id) ?? { id, name: t.description, key, way, txns: [], total: 0, guess: autoCategory(db, t) }
     g.txns.push(t)
     g.total += Math.abs(amount)
     by.set(id, g)

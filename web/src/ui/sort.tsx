@@ -13,7 +13,7 @@ export function SortSheet({ onClose }: { onClose: () => void }) {
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const choices = (kind: string) => list(db, 'accounts').filter((x) => x.kind === kind && !x.closed && x.id !== UNCAT_IN && x.id !== UNCAT_OUT)
+  const choices = (kind: string) => list(db, 'accounts').filter((x) => (x.kind === kind || x.id === 'transfer') && !x.closed && x.id !== UNCAT_IN && x.id !== UNCAT_OUT)
   const save = async () => {
     setError(''); setBusy(true)
     try {

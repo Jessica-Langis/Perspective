@@ -30,6 +30,12 @@ const KNOWN: [RegExp, string][] = [
   [/comcast|xfinity|verizon|t-?mobile|at&t|spectrum|pg&e|water (dept|utility)|electric/, 'utilities'],
   [/geico|state farm|progressive|allstate/, 'insurance'],
   [/airlines?\b|airbnb|marriott|hilton|expedia/, 'travel'],
+  [/\b(rent|mortgage|hoa)\b/, 'housing'],
+  [/\b(gym|fitness|membership|subscription)\b/, 'subscriptions'],
+  [/day ?care|preschool|tuition/, 'children'],
+  [/\b(interest|finance) charge/, 'interest'],
+  [/\bdmv\b|\btax(es)?\b/, 'taxes'],
+  [/\b(cafe|coffee|restaurant|grill|bakery|diner|taqueria|sushi)\b/, 'dining'],
 ]
 const KNOWN_WHY = 'A well-known merchant'
 

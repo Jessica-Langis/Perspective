@@ -213,6 +213,7 @@ button.figure { display: flex; flex-direction: column; align-items: flex-start; 
 .a-health { grid-area: health; } .a-chances { grid-area: chances; } .a-progress { grid-area: progress; }
 .where select { min-height: 36px; font-size: .88rem; }
 .reconcile { margin: .5rem 0 0; }
+.autosort { align-items: center; margin-bottom: .6rem; }
 .subs { list-style: none; margin: 0; padding: 0; }
 .subs li { border-bottom: 1px solid var(--line); padding: .55rem 0; }
 .subs span:first-child { flex: 1; min-width: 0; }
