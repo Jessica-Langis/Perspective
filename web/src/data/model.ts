@@ -9,6 +9,8 @@ export type Op = { c: Collection; id: string; v: Rec | null }
 
 export const emptyDB = (): DB => Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()])) as DB
 export const list = (db: DB, c: Collection): Rec[] => [...db[c].values()]
+/** A to Z by name, for lists a person picks from. */
+export const byName = <T extends Rec>(rows: T[]) => [...rows].sort((a, b) => String(a.name).localeCompare(String(b.name)))
 export const uid = () => crypto.randomUUID().replace(/-/g, '')
 export const setting = <T = any>(db: DB, key: string, fallback: T): T => (db.settings.get(key)?.value as T) ?? fallback
 

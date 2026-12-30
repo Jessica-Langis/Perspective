@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useState } from 'react'
 import { useApp, Records } from '../ui/app.tsx'
 import { Card, Table, Stat, Fold } from '../ui/kit.tsx'
@@ -27,7 +28,7 @@ export default function Settings({ look, setLook, onExit }: { look: Look; setLoo
         </div>
       </Card>
       <Fold title="Categories">
-      <Records title="Categories" collection="accounts" rows={list(db, 'accounts').filter((x) => x.kind === 'expense' || x.kind === 'income')} fresh={() => ({ kind: 'expense', subtype: '', necessity: 'discretionary', closed: false })}
+      <Records title="Categories" collection="accounts" rows={byName(list(db, 'accounts')).filter((x) => x.kind === 'expense' || x.kind === 'income')} fresh={() => ({ kind: 'expense', subtype: '', necessity: 'discretionary', closed: false })}
         columns={[{ head: 'Name', cell: (r) => r.name, sort: (r) => r.name }, { head: 'Kind', cell: (r) => r.kind }, { head: 'Necessity', cell: (r) => r.necessity || '—' }]}
         fields={[{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind', type: 'select', options: [['expense', 'Spending'], ['income', 'Income']] }, { k: 'necessity', label: 'Necessity', type: 'select', options: [['', 'Not set'], ['essential', 'Essential'], ['discretionary', 'Discretionary']] }, { k: 'closed', label: 'Archived', type: 'check' }]} />
       </Fold>

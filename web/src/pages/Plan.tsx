@@ -1,3 +1,4 @@
+import { byName } from '../data/model.ts'
 import { useMemo, useRef, useState } from 'react'
 import { assertUnchanged, provisionalTax } from '../logic/entry.ts'
 import { debtsBesides, conditions, hasWealth } from '../logic/home.ts'
@@ -187,7 +188,7 @@ function Scenarios() {
   const fields: Field[] = [
     { k: 'kind', label: 'Change', type: 'select', options: kinds }, { k: 'label', label: 'Name', optional: true }, { k: 'date', label: 'From', type: 'date', show: (v) => v.kind !== 'allocation' }, { k: 'end', label: 'Until (optional)', type: 'date', optional: true, show: is('recurring') },
     { k: 'jobId', label: 'Job', type: 'select', options: jobs, show: is('endJob', 'payChange', 'retirement') }, { k: 'amount', label: 'Amount (price, monthly cost, or new gross per pay)', type: 'money', show: (v) => !['endJob', 'retirement', 'allocation', 'returns'].includes(v.kind) },
-    { k: 'categoryId', label: 'Category', type: 'select', options: a.scenarios.categories.map((c: any) => [c.id, c.name]), show: is('spendingTarget') }, { k: 'downPayment', label: 'Down payment', type: 'money', zero: true, show: is('financed') }, { k: 'rateBp', label: 'Rate % (loan, yearly rise or return)', type: 'percent', zero: true, show: is('financed', 'recurring', 'returns') }, { k: 'loanMonths', label: 'Loan months', type: 'int', show: is('financed') },
+    { k: 'categoryId', label: 'Category', type: 'select', options: byName(a.scenarios.categories).map((c: any) => [c.id, c.name]), show: is('spendingTarget') }, { k: 'downPayment', label: 'Down payment', type: 'money', zero: true, show: is('financed') }, { k: 'rateBp', label: 'Rate % (loan, yearly rise or return)', type: 'percent', zero: true, show: is('financed', 'recurring', 'returns') }, { k: 'loanMonths', label: 'Loan months', type: 'int', show: is('financed') },
     { k: 'traditionalBp', label: 'Traditional %', type: 'percent', zero: true, show: is('retirement') }, { k: 'rothBp', label: 'Roth %', type: 'percent', zero: true, show: is('retirement') }, { k: 'savingsShareBp', label: 'Savings share %', type: 'percent', optional: true, show: is('allocation') },
     { k: 'strategy', label: 'Strategy', type: 'select', options: [['', 'Keep'], ...Object.entries(STRATEGY)], show: is('allocation') }, { k: 'asset', label: 'Asset class', type: 'select', options: [['', 'None'], ['property', 'Property'], ['vehicle', 'Vehicle'], ['other', 'Other'], ['brokerage', 'Brokerage'], ['retirement', 'Retirement']], show: is('returns', 'financed') },
     { k: 'replaces', label: 'Replaces an existing cost', type: 'select', options: [['', 'Nothing'], ...a.scenarios.replaceable.map((r: any): [string, string] => [r.id, r.name])], show: is('recurring', 'oneTime') },
