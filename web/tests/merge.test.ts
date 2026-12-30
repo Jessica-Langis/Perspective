@@ -65,7 +65,7 @@ describe('loan payments', () => {
     expect(loanPayment(db, db.txns.get('p') as any)).toMatchObject({ categoryId: 'transport', amount: 500 })
     const l = ledger(db, { recurring: [], insights: {}, plan: {} }, '2026-12-20'), p = period(l, '2026-12')
     expect(sideTotals(l, p.current).spending).toBe(500)
-    expect(l.rows.map((r) => [r.categoryId, r.amount])).toEqual([['transport', 500]])
+    expect(l.rows.map((r) => [r.categoryId, r.amount])).toEqual([['transport', 400], ['transport', 100]]) // principal and interest, apart
     expect(retainedMoves(l, p.current.ranges).lines).toEqual([{ label: 'Taken from checking and cash', value: -500 }])
     const budget = withLoans(db, { actualTotal: 100, lines: [{ categoryId: 'transport', name: 'Vehicles', actual: 0, projected: 0, target: 400, status: 'ok' }, { categoryId: 'taxes', name: 'Financial', actual: 100, projected: 100, target: 0, status: 'noTarget' }] }, '2026-12')
     expect([budget.actualTotal, budget.lines.map((x: any) => [x.name, x.actual, x.status])]).toEqual([500, [['Financial', 0, 'noTarget'], ['Vehicles', 500, 'over']]])

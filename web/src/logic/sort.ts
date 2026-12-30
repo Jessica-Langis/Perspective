@@ -1,6 +1,6 @@
 // Unnamed entries gathered by payee, so each is named once.
 import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Txn } from '../data/model.ts'
-import { categorySide, merchantKey, moneySide, suggest } from './rules.ts'
+import { categorySide, merchantKey, moneySide, PERSON, suggest } from './rules.ts'
 import { uncategorised } from './review.ts'
 import { safeId } from './insights.ts'
 
@@ -12,11 +12,13 @@ const VAGUE = new Set(['the', 'paypal', 'venmo', 'zelle', 'check', 'payment', 'o
 
 /** Where every other entry from a payee beginning the same way went: a store in another town. */
 function sameName(db: DB, key: string) {
+  // Two words must agree when there are two: "Harbor Vet" is not "Harbor Books".
+  const start = (k: string) => k.split(' ').slice(0, 2).join(' ')
   const first = key.split(' ')[0]
   if (first.length < 4 || VAGUE.has(first)) return ''
   const seen: string[] = []
   for (const t of list(db, 'txns') as Txn[]) {
-    if (t.voided || merchantKey(t.description).split(' ')[0] !== first) continue
+    if (t.voided || start(merchantKey(t.description)) !== start(key)) continue
     const id = categorySide(db, t)?.accountId
     if (id && id !== UNCAT_IN && id !== UNCAT_OUT && (categorySide(db, t)!.amount > 0)) seen.push(id)
   }
@@ -27,7 +29,7 @@ export function autoCategory(db: DB, t: Txn): string {
   const amount = moneySide(db, t)?.amount ?? 0
   const found = suggest(db, t).categoryId
   // Money in that nothing else claims is income; money out that nothing claims is left.
-  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : sameName(db, merchantKey(t.description))
+  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : PERSON.test(t.description.toLowerCase()) ? '' : sameName(db, merchantKey(t.description))
   const target = db.accounts.get(id)
   return target && !target.closed ? id : ''
 }

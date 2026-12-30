@@ -1,6 +1,6 @@
 // Repeating charges that are a choice and what they cost, read from recorded
 // entries only.
-import { dayGap } from '../data/format.ts'
+import { addDays, dayGap } from '../data/format.ts'
 import { setting, type DB, type Op } from '../data/model.ts'
 import { facts } from './analytics.ts'
 import { merchantKey } from './rules.ts'
@@ -15,6 +15,17 @@ export type Subscription = {
   /** The steady price before the latest change, if it went up. */
   was: number | null
   isNew: boolean; stopped: boolean
+  /** When a yearly or quarterly one is likely to charge again. */
+  next: string | null
+  /** The household's answer: 'yes' it is one, 'no' it is not. */
+  mark?: 'yes' | 'no'
+}
+const MARKS = 'subscription-marks'
+export const markOps = (db: DB, id: string, mark: 'yes' | 'no' | null): Op[] => {
+  const value = { ...setting<Record<string, string>>(db, MARKS, {}) }
+  if (mark) value[id] = mark
+  else delete value[id]
+  return [{ c: 'settings', id: MARKS, v: { ...db.settings.get(MARKS), id: MARKS, value } }]
 }
 
 const NOT_CHOICES = new Set(['housing', 'taxes', 'children', 'student-loans', 'transport'])
@@ -45,6 +56,14 @@ export function subscriptions(db: DB, today: string): Subscription[] {
     const c = g.charges.get(r.txnId)
     g.charges.set(r.txnId, { txnId: r.txnId, date: r.date, amount: (c?.amount ?? 0) + r.amount })
   }
+  const ends = new Map<string, string>()
+  const held = (id: string) => db.txns.get(id)?.postings.find((p: any) => ['asset', 'liability'].includes(db.accounts.get(p.accountId)?.kind))?.accountId as string
+  for (const t of db.txns.values()) {
+    if (t.voided || t.date > today) continue
+    const id = held(t.id)
+    if (id && t.date > (ends.get(id) ?? '')) ends.set(id, t.date)
+  }
+  const recordedTo = (txnId: string) => ends.get(held(txnId)) ?? today
   const out: Subscription[] = []
   for (const [key, g] of groups) {
     const all = [...g.charges.values()].sort((a, b) => a.date.localeCompare(b.date))
@@ -69,13 +88,16 @@ export function subscriptions(db: DB, today: string): Subscription[] {
       const last = charges.at(-1)!
       const earlier = [...charges].reverse().find((c) => c.amount !== last.amount)
       const since = charges.filter((c) => c.amount === last.amount).length
+      const mark = setting<Record<string, 'yes' | 'no'>>(db, MARKS, {})[id]
       out.push({
+        mark, next: found && (found[0] === 'yearly' || found[0] === 'quarterly') ? addDays(last.date, found[0] === 'yearly' ? 365 : 91) : null,
         id, name: g.name, category: g.category, cadence: found?.[0] ?? null, amount: last.amount, yearly: found ? last.amount * found[3] : 0,
         first: charges[0].date, last: last.date, txnIds: charges.map((c) => c.txnId),
         was: earlier && since <= 3 && last.amount - earlier.amount >= Math.max(50, earlier.amount * 0.03) ? earlier.amount : null,
         // New only when the records reach well back before its first charge.
         isNew: !!found && dayGap(charges[0].date, today) <= 100 && [...groups.values()].some((x) => [...x.charges.values()].some((c) => dayGap(c.date, charges[0].date) >= 60)),
-        stopped: dayGap(last.date, today) > (found ? found[2] * 1.5 : 45),
+        // Judged only as far as the records reach: old statements do not mean cancelled.
+        stopped: dayGap(last.date, recordedTo(last.txnId)) > (found ? found[2] * 1.5 : 45),
       })
     }
   }
@@ -101,14 +123,21 @@ export function listOps(db: DB, item: Listed, remove = false): Op[] {
 }
 
 /** Being paid for now: repeating and not stopped. */
-export const running = (s: Subscription) => !!s.cadence && !s.stopped
+export const running = (s: Subscription) => !!s.cadence && !s.stopped && s.mark !== 'no'
 
-/** A listed one that the bank entries already show, by name and price, is counted once. */
-export const seen = (x: Listed, live: Subscription[]) => live.some((s) => s.amount === x.amount && s.name.toLowerCase().includes(x.name.toLowerCase()))
+/** A listed one the bank entries already pay for: by name and price, or inside a
+ * bigger charge from whoever bills it. Either way it is not added a second time. */
+export function within(x: Listed, live: Subscription[]): { how: 'same' | 'bundled'; name: string } | null {
+  const has = (s: Subscription, word: string) => s.name.toLowerCase().includes(word.trim().toLowerCase())
+  const same = live.find((s) => s.amount === x.amount && has(s, x.name))
+  if (same) return { how: 'same', name: same.name }
+  const bundle = x.via?.trim() ? live.find((s) => has(s, x.via!) && s.amount >= x.amount && s.cadence === x.cadence) : undefined
+  return bundle ? { how: 'bundled', name: bundle.name } : null
+}
 
 export function summary(all: Subscription[], mine: Listed[] = []) {
   const live = all.filter(running)
-  const added = mine.filter((x) => !seen(x, live))
+  const added = mine.filter((x) => !within(x, live))
   const yearly = live.reduce((n, s) => n + s.yearly, 0) + added.reduce((n, x) => n + listedYearly(x), 0)
   const names = [...live.map((s) => ({ name: s.name, yearly: s.yearly })), ...added.map((x) => ({ name: x.name, yearly: listedYearly(x) }))]
     .sort((a, b) => b.yearly - a.yearly).map((x) => x.name)

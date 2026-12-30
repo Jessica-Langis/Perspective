@@ -70,12 +70,30 @@ export function mergeOps(db: DB): Op[] {
  * was tagged when it moved, and travel bookings nobody filed by hand, go back. */
 export function travelOps(db: DB, booking: (description: string) => boolean): Op[] {
   const travel = db.accounts.get('travel')
-  if (!travel?.closed || setting(db, 'travel-restored', false)) return []
-  const ops: Op[] = [{ c: 'accounts', id: 'travel', v: { ...travel, closed: false, necessity: 'discretionary' } }]
-  for (const t of list(db, 'txns') as Txn[]) {
-    const back = t.postings.some((p) => p.accountId === 'shopping' && (p.tags?.includes('travel') || (!t.locked && booking(t.description))))
-    if (back) ops.push({ c: 'txns', id: t.id, v: { ...t, postings: t.postings.map((p) => (p.accountId === 'shopping' ? { ...p, accountId: 'travel' } : p)) } })
+  if (!travel || setting(db, 'travel-restored', false)) return []
+  const tagged = (p: Txn['postings'][number]) => p.accountId === 'shopping' && !!p.tags?.includes('travel')
+  const txns = list(db, 'txns') as Txn[]
+  // Also finishes a move that stopped part way, with the category already reopened.
+  if (!travel.closed && !txns.some((t) => t.postings.some(tagged))) return []
+  const ops: Op[] = []
+  for (const t of txns) {
+    const only = t.postings.filter((p) => p.accountId === 'shopping')
+    // A booking is moved only when it is the whole of one unsplit entry nothing else was recorded about.
+    const plain = !t.locked && t.postings.length === 2 && only.length === 1 && !only[0].tags?.length && booking(t.description)
+    if (plain || t.postings.some(tagged)) ops.push({ c: 'txns', id: t.id, v: { ...t, postings: t.postings.map((p) => (tagged(p) || (plain && p === only[0]) ? { ...p, accountId: 'travel' } : p)) } })
   }
+  if (travel.closed) ops.push({ c: 'accounts', id: 'travel', v: { ...travel, closed: false, necessity: 'discretionary' } })
   ops.push({ c: 'settings', id: 'travel-restored', v: { id: 'travel-restored', value: true } })
   return ops
+}
+
+/** Saved in pieces, but monthly targets all at once: half-added targets would be added again. */
+export function batches(ops: Op[], size = 100): Op[][] {
+  const out: Op[][] = []
+  for (const op of ops) {
+    const last = out.at(-1)
+    if (last && ((op.c === 'targets' && last.at(-1)!.c === 'targets') || last.length < size)) last.push(op)
+    else out.push([op])
+  }
+  return out
 }

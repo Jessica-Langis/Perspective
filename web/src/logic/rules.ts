@@ -14,8 +14,15 @@ export type Rule = Rec & {
   cardPayment?: 'out' | 'in'
 }
 
+/** Words for the household's own accounts, as a bank writes them. */
+const OWN = 'sav|savings|chk|checking|money market|mma|share|acct|account|x+ ?\\d|\\.{2,} ?\\d|\\d{4}'
+/** A transfer between own accounts: it names one, or names nobody at all. "To Jordan Lee" is not one. */
+const OWN_TRANSFER = new RegExp(`^(?!.*\\b(zelle|venmo|paypal|cash app|wire)\\b).*(\\b(transfer|xfer) (to|from) (${OWN})|\\bonline (banking )?(transfer|xfer)(?!.*\\b(to|from)\\b(?!.*\\b(${OWN}))))`)
+/** Looks like money moving, whoever it is with. */
+export const MOVING = /\b(transfer|xfer|trnsfr)\b/
+
 /** Payees the household always files the same way. Its own rules still come first. */
-const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)|\b(transfer|xfer) (to|from) (sav|savings|chk|checking)\b/, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
+const FIXED: Rule[] = ([['online transfer', OWN_TRANSFER, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
   ['youtube', /youtube/, 'shopping'], ['paramount', /paramount/, 'shopping'], ['ufc', /\bufc/, 'shopping'],
   ['meta', /\b(meta|facebk)\b/, 'shopping'], ['safeway', /safeway/, 'groceries'],
   ['chefstore', /chef ?'?store/, 'groceries'], ["martin's fresh", /martin'?s fresh/, 'groceries'], ['instacart', /instacart/, 'groceries'], ['winco', /win ?co ?(foods?)?\b|winco/, 'groceries'],
@@ -51,6 +58,10 @@ const KNOWN: [RegExp, string][] = [
 ]
 const KNOWN_WHY = 'A well-known merchant'
 
+/** Apps and checks that say how money moved, not what it bought. */
+export const PERSON = /\b(venmo|zelle|cash ?app)\b|^check\b/
+const REFUND = /\b(refund|return|reversal|rebate)\b/
+
 /** The words of a description that identify the payee. */
 export function merchantKey(description: string) {
   return description.toLowerCase().replace(/\b(pos|debit|credit|card|purchase|ach|payment|pmt|recurring|checkcard|visa|mc)\b/g, ' ')
@@ -84,7 +95,44 @@ export function matches(db: DB, r: Rule, t: Txn) {
 
 const weight = (r: Rule) => r.priority * 1000 + (r.accountId ? 100 : 0) + (r.min != null || r.max != null ? 50 : 0) + norm(r.contains).length
 export const ranked = (db: DB) => (list(db, 'rules') as Rule[]).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id))
-export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t)) ?? fixedFor(db, t)
+export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t)) ?? fixedUnlessCorrected(db, t)
+
+/** A built-in payee gives way to what the household has since corrected it to by hand. */
+function fixedUnlessCorrected(db: DB, t: Txn) {
+  const r = fixedFor(db, t)
+  if (!r || r.categoryId === 'transfer') return r
+  const said = agreed(db, t, true)
+  return said && said.id !== r.categoryId ? undefined : r
+}
+
+/** Where earlier entries from this payee went, when they agree; `byHand` counts only corrections. */
+function agreed(db: DB, t: Txn, byHand = false): { id: string; n: number; of: number; key: string } | null {
+  const key = merchantKey(t.description)
+  if (!key || PERSON.test(t.description.toLowerCase())) return null
+  const amount = moneySide(db, t)?.amount ?? 0
+  const seen = new Map<string, number>()
+  for (const o of list(db, 'txns') as Txn[]) {
+    if (o.voided || o.id === t.id || (byHand && !o.locked) || merchantKey(o.description) !== key) continue
+    const side = categorySide(db, o)
+    if (side && ![UNCAT_IN, UNCAT_OUT].includes(side.accountId) && (side.amount > 0) === (amount < 0)) seen.set(side.accountId, (seen.get(side.accountId) ?? 0) + 1)
+  }
+  const of = [...seen.values()].reduce((a, b) => a + b, 0)
+  const best = [...seen].sort((a, b) => b[1] - a[1])[0]
+  return best && of >= 2 && best[1] / of >= 0.8 ? { id: best[0], n: best[1], of, key } : null
+}
+
+const knownFor = (description: string) => KNOWN.find(([re]) => re.test(wording(description)))?.[1]
+
+/** Money back for something bought, filed where the purchase was, so it comes off that spending. */
+function refunded(db: DB, t: Txn): string | undefined {
+  const side = moneySide(db, t)
+  const text = wording(t.description)
+  if (!side || side.amount <= 0 || /\b(tax|irs|treasury)\b/.test(text)) return undefined
+  const onCard = db.accounts.get(side.accountId)?.subtype === 'creditCard'
+  if (!REFUND.test(text) && !(onCard && !/payment|autopay|thank you|reward|cash ?back/.test(text))) return undefined
+  const out = { ...t, description: t.description.replace(new RegExp(REFUND, 'gi'), ' '), postings: t.postings.map((p) => ({ ...p, amount: -p.amount })) }
+  return fixedFor(db, out)?.categoryId ?? agreed(db, out)?.id ?? knownFor(out.description)
+}
 
 /** The fixed payee, pointed at the household's own category of that name if it has one instead. */
 function fixedFor(db: DB, t: Txn): Rule | undefined {
@@ -146,20 +194,15 @@ export function suggest(db: DB, t: Txn): { categoryId: string; why: string; rule
   const amount = moneySide(db, t)?.amount ?? 0
   const rule = ruleFor(db, t)
   if (rule?.categoryId) return { categoryId: rule.categoryId, why: `Rule: "${rule.contains}"`, rule }
-  const key = merchantKey(t.description)
-  if (key) {
-    const seen = new Map<string, number>()
-    for (const o of list(db, 'txns') as Txn[]) {
-      if (o.voided || merchantKey(o.description) !== key) continue
-      const side = categorySide(db, o)
-      if (side && ![UNCAT_IN, UNCAT_OUT].includes(side.accountId) && (side.amount > 0) === (amount < 0)) seen.set(side.accountId, (seen.get(side.accountId) ?? 0) + 1)
-    }
-    const total = [...seen.values()].reduce((a, b) => a + b, 0)
-    const best = [...seen].sort((a, b) => b[1] - a[1])[0]
-    if (best && total >= 2 && best[1] / total >= 0.8) return { categoryId: best[0], why: `${best[1]} of ${total} earlier "${key}" entries` }
+  const said = agreed(db, t)
+  if (said) return { categoryId: said.id, why: `${said.n} of ${said.of} earlier "${said.key}" entries` }
+  if (amount > 0) {
+    if (/\breimb/.test(wording(t.description))) return { categoryId: 'reimbursement', why: 'Says it is a reimbursement' }
+    const back = refunded(db, t)
+    if (back && db.accounts.has(back)) return { categoryId: back, why: 'Money back for a purchase' }
   }
-  const known = amount < 0 ? KNOWN.find(([re]) => re.test(wording(t.description))) : undefined
-  if (known) return { categoryId: known[1], why: KNOWN_WHY }
+  const known = amount < 0 && !PERSON.test(t.description.toLowerCase()) ? knownFor(t.description) : undefined
+  if (known) return { categoryId: known, why: KNOWN_WHY }
   // Money in is income unless something says otherwise; only spending waits to be sorted.
   return { categoryId: amount < 0 ? UNCAT_OUT : 'pay', why: 'Not recognised yet' }
 }

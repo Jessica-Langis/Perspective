@@ -50,16 +50,27 @@ export function spendingFindings(db: DB, l: Ledger, today: string, p: Period, a:
     }
 
     // Down in one place while up in another, among choices. No cause is claimed.
-    const choices = changes(l, p, 'category', choiceRow)
+    const choices = changes(l, p, 'category', (r) => choiceRow(r) || (habitual(r) && r.categoryId === 'groceries'))
     const down = choices.filter((c) => c.delta <= -10000).sort((a, b) => a.delta - b.delta)[0]
     const rose = choices.filter((c) => c.delta >= 10000).sort((a, b) => b.delta - a.delta)[0]
     if (down && rose && rose.delta >= -down.delta / 2) out.push({
       id: `swap-${down.key}-${rose.key}`, level: 'watch', category: 'diagnostic', domain: 'spending',
       title: `${down.key} fell while ${rose.key} rose`,
-      why: `${down.key} was ${money(-down.delta)} below usual and ${rose.key} ${money(rose.delta)} above it over the same dates, so ${rose.delta >= -down.delta ? 'the saving did not reach your total' : 'only part of the saving reached your total'}.${qualified}`,
+      why: `${down.key} was ${money(-down.delta)} below usual and ${rose.key} ${money(rose.delta)} above it over the same dates, so ${rose.delta >= -down.delta ? 'the saving did not reach your total' : `together they are only ${money(-down.delta - rose.delta)} lower`}.${qualified}`,
       impact: Math.min(rose.delta, -down.delta), basis: span, timeframe: 'once', period: when, confidence: p.why ? 'low' : sure(p.against.length),
       evidence: [[down.key, `−${money(-down.delta)}`], [rose.key, `+${money(rose.delta)}`]], drill: { kind: 'category', key: rose.key, month: p.month }, txnIds: [],
-      scope: scope((r) => choiceRow(r) && (r.category === down.key || r.category === rose.key), 'Choices in these two categories only.'),
+      scope: scope((r) => habitual(r) && (r.category === down.key || r.category === rose.key), 'Everyday spending in these two categories only.'),
+    })
+
+    // Small rises in things that repeat add up, so they are shown together.
+    const creeping = p.partial ? [] : changes(l, p, 'merchant', (r) => r.cls === 'recurring').filter((c) => c.delta >= 300)
+    const creep = creeping.reduce((n, c) => n + c.delta, 0)
+    if (creeping.length >= 2 && creep >= 2000) out.push({
+      id: `creep-${p.month}`, level: 'watch', category: 'diagnostic', domain: 'spending',
+      title: `Recurring extras rose ${money(creep)} across ${creeping.length} payees`,
+      why: `In ${p.label}, against ${p.againstLabel}.${qualified}`, impact: creep, basis: span, timeframe: 'once', period: when, confidence: p.why ? 'low' : sure(p.against.length),
+      evidence: creeping.slice(0, 5).map((c) => [c.key, `+${money(c.delta)}`]), txnIds: ids(rows0.filter((r) => r.cls === 'recurring' && creeping.some((c) => c.key === r.merchant))),
+      scope: scope((r) => r.cls === 'recurring', 'Recurring extras only.'),
     })
 
     const t = l.totalsIn(p.now)

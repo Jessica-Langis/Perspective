@@ -12,6 +12,7 @@ import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Subscriptions } from '../ui/subscriptions.tsx'
 import { SortSheet } from '../ui/sort.tsx'
+import { Checks } from '../ui/checks.tsx'
 import { autoSortOps } from '../logic/sort.ts'
 import { uncategorised } from '../logic/review.ts'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, Fold, type Field } from '../ui/kit.tsx'
@@ -136,7 +137,7 @@ function AutoSort() {
   const sort = () => {
     const ops = autoSortOps(store.db)
     const rest = uncategorised(store.db).length - ops.length
-    void run(async () => { for (let i = 0; i < ops.length; i += 100) await store.apply(ops.slice(i, i + 100), 'Auto-sort') },
+    void run(() => store.applyAll(ops, 'Auto-sort'),
       !ops.length ? 'Nothing could be sorted automatically' : `Sorted ${ops.length}${rest ? `, ${rest} left to choose` : ''}`)
   }
   return (
@@ -144,7 +145,7 @@ function AutoSort() {
       <button onClick={sort}>Auto-sort</button>
       <button className="quiet" onClick={() => setSorting(true)}>Sort by payee</button>
       <span className="muted">{left} uncategorized{arriving ? `, ${arriving} of them money in` : ''}</span>
-      {reversed.map((a) => <p key={a.id} className="warn">{a.name}: most unsorted entries show as money in. If they are purchases, the statement was imported with its signs reversed. Undo that import under Documents and import it again with “flip the sign” on.</p>)}
+      {reversed.map((a) => <p key={a.id} className="warn">{a.name}: most unsorted entries show as money in. If they are purchases, the statement was imported with its signs reversed. Undo that import under Documents and import it again with “Spending shows as positive” switched the other way.</p>)}
       {sorting && <SortSheet onClose={() => setSorting(false)} />}
     </div>
   )
@@ -347,7 +348,7 @@ export default function Money({ params }: { params: URLSearchParams }) {
   return (
     <>
       <Tabs tabs={['Activity', 'Budget', 'Income and bills', 'Subscriptions', 'Accounts']} value={tab} onChange={setTab} />
-      {tab === 'Activity' && <><AutoSort /><Transactions ids={ids} /><Fold title="Category rules"><Rules /></Fold></>}
+      {tab === 'Activity' && <><AutoSort /><Checks /><Transactions ids={ids} /><Fold title="Category rules"><Rules /></Fold></>}
       {tab === 'Budget' && <BudgetTab />}
       {tab === 'Income and bills' && <><Income /><Bills /></>}
       {tab === 'Subscriptions' && <Subscriptions />}

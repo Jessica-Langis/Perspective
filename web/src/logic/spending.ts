@@ -80,10 +80,10 @@ export function ledger(db: DB, a: any, today: string) {
     const tags = f.tags.toLowerCase()
     if (/unexpected|emergency/.test(tags)) return 'unexpected'
     if (t.projectId || /\bplanned\b/.test(tags) || plannedMatch(db, f)) return 'irregular'
+    if (loanPayment(db, t)) return 'fixed'
     const key = merchantKey(t.description)
     const bill = bills.find((b) => (b.key && b.key === key) || (b.categoryId === f.categoryId && Math.abs(f.amount - b.amount) <= b.amount / 10))
     if (bill) return bill.variable ? 'essential' : f.necessity === 'discretionary' ? 'recurring' : 'fixed'
-    if (loanPayment(db, t)) return 'fixed'
     // Home also holds furniture and repairs, which are only fixed when they repeat.
     if (fixedCategories.has(f.categoryId) && planned.has(key)) return 'fixed'
     if (f.categoryId === 'subscriptions' || (f.necessity === 'discretionary' && planned.has(key))) return 'recurring'

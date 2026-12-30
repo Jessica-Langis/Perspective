@@ -37,3 +37,8 @@ Google Apps Script web app (project account)
   offline the app says that records need a connection.
 - Open pages re-read the records when they regain focus, unless a form is being edited.
 - The retirement simulation runs in a web worker; other calculations run on the page.
+
+Added 30 December 2026: `logic/transfers.ts` (pairing and confirmation),
+`logic/detail.ts` (detail inside a category), `ui/checks.tsx` (questions only the
+household can answer). Answers are kept in `settings`: `loan-purposes`,
+`subscription-marks`. No backend or engine change.

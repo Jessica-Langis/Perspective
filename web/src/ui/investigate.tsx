@@ -167,6 +167,7 @@ export function Investigate({ l, drill, period: selected, scope: found, title: h
   const parts = scope.earlier.ranges.length ? changes(l, scope, dim, scope.match)
     : [...new Set(rows.map((r) => String(r[FIELD[dim]])))].map((key) => { const mine = rows.filter((r) => String(r[FIELD[dim]]) === key); return { key, now: Math.round(sum(mine) * scope.current.factor), usual: 0, delta: 0, count: mine.length * scope.current.factor } })
   const whole = [...parts].sort((x, y) => y.now - x.now)
+  const details = [...rows.reduce((m, r) => m.set(r.detail, (m.get(r.detail) ?? 0) + r.amount), new Map<string, number>())].sort((x, y) => y[1] - x[1])
   const categories = [...new Set(rows.map((r) => r.categoryId))]
   const categoryId = drill.kind === 'category' && categories.length <= 1 ? list(db, 'accounts').find((c) => c.name === drill.key && c.kind === 'expense')?.id : undefined
   const from = compared.map((r) => r.from).sort()[0] ?? `${end}-01`
@@ -182,6 +183,7 @@ export function Investigate({ l, drill, period: selected, scope: found, title: h
       {whole.length > 1 && <><h3>{dim === 'merchant' ? 'Who was paid' : 'Categories'}</h3>
         <ul className="lines">{whole.slice(0, 8).map((c) => <li key={c.key}><span>{c.key}<br /><small>{n(c.count)} purchase{c.count === 1 ? '' : 's'}{monthly && ' a month'}</small></span>{!!c.delta && <span className={c.delta > 0 ? 'warn' : 'good'}>{c.delta > 0 ? '+' : '−'}{money(Math.abs(c.delta))}</span>}<b>{money(c.now)}</b></li>)}</ul>
         {whole.length > 8 && <p className="muted">{whole.length - 8} smaller ones make up {money(whole.slice(8).reduce((s, c) => s + c.now, 0))}.</p>}</>}
+      {drill.kind === 'category' && details.length > 1 && <><h3>What it was</h3><ul className="lines">{details.map(([name, v]) => <li key={name}><span>{name}</span><b>{money(Math.round(v * scope.current.factor))}</b></li>)}</ul></>}
       {drill.kind !== 'txns' && six.length > 1 && <><h3>By month</h3><Bars items={six.map((m) => ({ key: m, value: sum(rowsIn(l, [monthRange(m)]).filter(scope.match)) }))} /></>}
       <h3>Entries</h3>
       <Entries rows={rows} onOpen={open} />

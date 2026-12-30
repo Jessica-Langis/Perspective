@@ -242,3 +242,26 @@ stored as dated values, as before.
   converted into each other), area, urgency and persistence, less low confidence.
 - **Price rise:** also recognised when the new price has repeated, for up to three charges.
 - **Interest ahead** is Unknown when a debt lacks terms or is never paid off.
+
+## Four measures (30 December 2026)
+
+| Measure | Meaning | Where it comes from |
+|---|---|---|
+| Household outflows | Money leaving, required loan payments included | Spending less reimbursements, loan payments in full |
+| Consumption spending | Purchases, services, interest, fees | The above less loan principal (`principal`) |
+| Financial progress | Saved, invested, principal paid | `saved` and `principal`; wealth change is under Wealth |
+| Internal transfers | Between own accounts | Excluded from income and spending |
+
+The "spending" shown on screen is household outflows, as the owner prefers. Retained
+income is income less that figure, so principal is not counted again as saving.
+
+- Loan rows are split into principal and interest; with no rate the row says the
+  interest is unknown. Missing terms are never treated as a zero rate.
+- A refund is negative spending in its category. A reimbursement reduces spending and
+  is not income. Unidentified deposits count as income but never as regular pay.
+- A transfer is linked only for opposite amounts, different accounts, within four
+  days, with wording or an existing Transfer mark, and only one possible partner.
+- A subscription is "stopped" only against the latest entry on its account. A listed
+  one matching by name and price, or billed through a charge at least as large with
+  the same frequency, is not added again.
+- Yearly costs: monthly figure = amount not set aside ÷ months to the due date.

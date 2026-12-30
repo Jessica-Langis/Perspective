@@ -1,25 +1,40 @@
 // A payment towards a loan is money the household spends, so it is counted in full
 // under what the loan is for, while the balance still goes down.
-import { list, type DB, type Txn } from '../data/model.ts'
+import { list, setting, UNCAT_OUT, type DB, type Op, type Txn } from '../data/model.ts'
 
-/** What a loan is for: an asset linked to it says, else its name. */
+/** What a loan can be for. "Financial" covers personal and other consumer loans. */
+export const PURPOSES: [string, string][] = [['housing', 'Home'], ['transport', 'Vehicles'], ['student-loans', 'Student loans'], ['taxes', 'Personal or other']]
+const KEY = 'loan-purposes'
+
+/** What a loan is for: what the household said, else a linked asset or its name; '' when nothing says. */
 export function loanCategory(db: DB, loanId: string) {
+  const said = setting<Record<string, string>>(db, KEY, {})[loanId]
+  if (said) return said
   const linked = list(db, 'assets').find((a) => a.liabilityId === loanId)?.class
   const name = String(db.accounts.get(loanId)?.name ?? '').toLowerCase()
-  if (/student|studnt|sallie|nelnet|mohela|advs|aidvantage/.test(name)) return 'student-loans'
+  if (/student|studnt|sallie|nelnet|mohela|\badvs\b|aidvantage/.test(name)) return 'student-loans'
   if (linked === 'vehicle' || /\b(car|auto|vehicle|truck|boat|rv|motorcycle|trailer)\b/.test(name)) return 'transport'
-  if (linked === 'property' || /mortgage|home|house/.test(name)) return 'housing'
-  return 'taxes'
+  if (linked === 'property' || /\b(mortgage|mtg|heloc|house)\b|\bhome (equity|loan)\b/.test(name)) return 'housing'
+  if (/\b(personal|consolidation|consumer)\b/.test(name)) return 'taxes'
+  return ''
 }
+
+export const purposeOps = (db: DB, loanId: string, categoryId: string): Op[] =>
+  [{ c: 'settings', id: KEY, v: { ...db.settings.get(KEY), id: KEY, value: { ...setting(db, KEY, {}), [loanId]: categoryId } } }]
+
+/** Open loans nothing says the purpose of. */
+export const unknownLoans = (db: DB) => list(db, 'accounts').filter((a) => a.kind === 'liability' && a.subtype === 'loan' && !a.closed && !loanCategory(db, a.id))
 
 /** The principal paid from a bank account, with any interest charged in the same payment. */
 export function loanPayment(db: DB, t: Txn) {
   const paid = t.postings.find((p) => p.amount > 0 && db.accounts.get(p.accountId)?.subtype === 'loan')
   if (!paid || !t.postings.some((p) => p.amount < 0 && db.accounts.get(p.accountId)?.kind === 'asset')) return null
-  const categoryId = loanCategory(db, paid.accountId)
+  const categoryId = loanCategory(db, paid.accountId) || UNCAT_OUT
   if (!db.accounts.has(categoryId)) return null
   const interest = t.postings.filter((p) => p.accountId === 'taxes').reduce((n, p) => n + p.amount, 0)
-  return { categoryId, principal: paid.amount, amount: paid.amount + interest, interest }
+  // With no rate on record the split is not known, only the total.
+  const rated = !!db.debtTerms.get(paid.accountId)?.aprBp || interest > 0
+  return { categoryId, principal: paid.amount, amount: paid.amount + interest, interest, rated }
 }
 
 /** The engine's budget, with loan payments moved to their category, A to Z. */

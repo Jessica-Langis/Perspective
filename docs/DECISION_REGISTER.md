@@ -26,6 +26,10 @@
 | D24 | Whole loan payments count as spending; balances still fall | Owner wants the true cost of vehicles and loans |
 | D23 | Subscriptions is a fifth Money tab; it calculates and shows, and stores nothing | Owner request; keeps six destinations |
 | D22 | "+ Add" sits in the header, not floating | It covered figures and controls |
+| D25 | A loan with no known purpose is asked about, not filed as Financial | A guess misstated spending and consumer debt |
+| D26 | "Online transfer" naming nobody outside stays a transfer | The owner asked for it; a named person is not assumed to be internal |
+| D27 | Pairs already imported are linked only when pressed | Leaving money out of totals should be seen first |
+| D28 | A payee must share two words to inherit a category | One word matched unrelated businesses |
 
 Superseded: the desktop application's SQLite/encrypted-file storage and
 no-network rule apply only to the desktop application.

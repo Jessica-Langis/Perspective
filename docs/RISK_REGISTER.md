@@ -13,3 +13,5 @@
 | Free-tier limits change | Low | Exports keep the data portable |
 | A month judged complete is not, or the reverse | Medium | The reason is shown; check statements under Documents |
 | Spending type differs from how the household sees it | Medium | Owner review; adjust category necessity, tags or projects |
+| A wrong transfer link hides real money | Medium | Shown before linking; needs wording and a single partner; Undo |
+| A listed subscription is wrongly taken as part of a bigger charge | Low | The screen says so; change "Billed through" |

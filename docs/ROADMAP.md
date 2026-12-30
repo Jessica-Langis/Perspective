@@ -32,3 +32,8 @@ remain (SPENDING_INTELLIGENCE.md).
 6. Missing measures, manual linking, a data-quality screen, household administration.
 7. Learned document templates; pruning of backups; faster recalculation for long
    histories.
+
+## Data integrity and automation (30 December 2026)
+
+Built, awaiting owner review. Next: owner checks in INTEGRITY_AUTOMATION.md, then a
+timed weekly review with a real month.

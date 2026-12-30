@@ -1,64 +1,86 @@
 # Changelog
 
-## 30 December 2026, Travel (not yet published)
+## 30 December 2026, data integrity and automation (not yet published)
+
+Fixed
+- A loan with no evident purpose no longer counts as Financial; it waits for an answer.
+- "Online transfer to <someone>" is no longer left out as your own transfer.
+- An unrelated deposit of the same amount can no longer absorb an expense on import.
+- A card payment on import now reduces the card it names.
+- Built-in payee rules no longer override your own corrections.
+- Refunds come off the spending category; reimbursements are not income.
+- Person-to-person payments and one shared word no longer decide a category.
+- An interrupted move cannot add targets twice or strand Travel; split entries keep other parts.
+- Old statements no longer make every subscription look stopped.
+- A subscription inside a bigger charge is not added again.
+
+Added
+- Linking of transfers seen on both accounts, and confirmation of one-sided ones.
+- Loan purpose question; one-step Undo for Auto-sort.
+- Subscriptions: confirm or dismiss, likely renewal dates.
+- "Detail" inside categories (Explore and category panels).
+- Offsets and sustained change for tracked habits; recurring extras creeping up.
+- Review steps: transfers and duplicates, what moved, coming up.
+
+## 30 December 2026, Travel
 
 - **Travel** is a category again; entries tagged travel and plain bookings move back.
 
-## 30 December 2026, category name (not yet published)
+## 30 December 2026, category name
 
 - "Shopping and fun" is now "Entertainment and shopping".
 - Editing an entry lists accounts in their own group under the A to Z categories.
 
-## 30 December 2026, subscriptions added by hand (not yet published)
+## 30 December 2026, subscriptions added by hand
 
 - Money → Subscriptions → **Added by you**, for ones the bank line hides.
 
-## 30 December 2026, consumer debt on Home (not yet published)
+## 30 December 2026, consumer debt on Home
 
 - Home's debt figure leaves out the mortgage and vehicle loans; Wealth still shows them.
 
-## 30 December 2026, fuller auto-sort (not yet published)
+## 30 December 2026, fuller auto-sort
 
 - Many more merchants; store numbers stuck to a name no longer hide it; a payee seen
   in another town follows the same category. Warns when a card looks sign-reversed.
 
-## 30 December 2026, simpler categories (not yet published)
+## 30 December 2026, simpler categories
 
 - Eleven spending categories and one Income category; moved entries keep their old
   category as a tag. Money received that nothing claims is Income.
 - Whole loan payments count as spending, under what the loan is for.
 
-## 30 December 2026, bottom bar colour (not yet published)
+## 30 December 2026, bottom bar colour
 
 - The installed app's fixed bar colour is a neutral charcoal instead of green.
 
-## 30 December 2026, categories A to Z (not yet published)
+## 30 December 2026, categories A to Z
 
 - Category lists to pick from are in alphabetical order.
 
-## 30 December 2026, pets (not yet published)
+## 30 December 2026, pets
 
 - A **Pets** category; pet shops and vets are recognised.
 - Fewer categories: Home improvement joins Housing; Clothing and Gifts join Shopping;
   Travel joins Entertainment; Interest charges joins Fees and taxes. Entries, rules,
   planned costs and targets move with them.
 
-## 30 December 2026, system bar colour (not yet published)
+## 30 December 2026, system bar colour
 
 - The phone's status and navigation bars follow the chosen theme, where the phone
   allows it.
 
-## 30 December 2026, more payees (not yet published)
+## 30 December 2026, more payees
 
 - New **Clothing** and **Student loans** categories. Credit card payments are Transfer.
   More grocers, shops, insurers, loan servicers and "City of" utilities are recognised.
 
-## 30 December 2026, auto-sort (not yet published)
+## 30 December 2026, auto-sort
 
 - Money → Activity → **Auto-sort** files every uncategorized entry that clearly belongs
   in a category; **Sort by payee** handles the rest.
 
-## 30 December 2026, transfer category (not yet published)
+## 30 December 2026, transfer category
 
 - Amazon is filed under Shopping; YouTube, Paramount and UFC under Entertainment,
   including earlier entries that were not set by hand. Meta is Entertainment, Safeway
@@ -68,7 +90,7 @@
 - **Transfer** category for money moved, such as into savings: it counts as neither
   spending, income nor savings.
 
-## 30 December 2026, subscriptions (not yet published)
+## 30 December 2026, subscriptions
 
 - Money → Subscriptions lists repeating charges that are a choice, what they cost a
   month and a year, price rises and new ones. Home shows the total.

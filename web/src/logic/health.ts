@@ -1,4 +1,4 @@
-import { consumerDebt, isConsumer } from './loans.ts'
+import { consumerDebt, isConsumer, unknownLoans } from './loans.ts'
 // Home's headline figures, how far each can be relied on, the household picture
 // in words, and health across separate dimensions. There is no combined score.
 import { addDays, money, pct, monthName } from '../data/format.ts'
@@ -117,7 +117,7 @@ export function health(db: DB, a: any, l: Ledger): Health[] {
   // Without a rate, what a balance costs is not known.
   const unrated = a.plan.debts.some((x: any) => !x.terms && !nonConsumer(db).has(x.name))
   const debtH: Health = { id: 'debt', title: 'Consumer debt', status: !known ? 'unknown' : !now ? 'good' : unrated ? 'unknown' : then.recorded && now < then.owed ? 'improving' : then.recorded && now > then.owed ? 'watch' : 'good',
-    value: !known ? 'Unknown' : now ? `${money(now)} owed` : 'Nothing owed', confidence: conf(gaps('terms')), to: 'plan?tab=Goals and debt' }
+    value: !known ? 'Unknown' : now ? `${money(now)} owed` : 'Nothing owed', confidence: unknownLoans(db).length ? `Includes ${unknownLoans(db)[0].name}, whose purpose is not set` : conf(gaps('terms')), to: 'plan?tab=Goals and debt' }
   // A balance carried at a high rate is worth watching even while it falls.
   const dear = dearDebts(db, a)[0]
   if (dear && (debtH.status === 'good' || debtH.status === 'improving')) Object.assign(debtH, { status: 'watch', value: `${money(now)} owed; ${dear.name} at ${pct(dear.terms.aprBp)}` })

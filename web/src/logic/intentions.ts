@@ -55,7 +55,26 @@ export function progress(l: Ledger, i: Intention): Progress {
   const recent = `${show(months.at(-1)!.value)} in ${monthName(months.at(-1)!.month)}`
   const summary = { sustained: `Held for the last two complete months: ${recent}.`, improving: `Better in the latest month: ${recent}. One month is not yet a habit.`,
     slipping: `It was better before, but not in the latest month: ${recent}.`, notYet: `No change yet: ${recent}.`, waiting: '' }[status]
-  return { intention: i, title, status, summary, baseline, recent, months }
+  return { intention: i, title, status, summary: summary + (lower ? held(months, start) + offset(l, i, earlier) : ''), baseline, recent, months }
+}
+
+/** How long the reduction has run, in observed months only. */
+function held(months: Progress['months'], start: number) {
+  let n = 0
+  while (n < months.length && months[months.length - 1 - n].met) n++
+  return n < 2 ? '' : ` About ${money(start - average(months.slice(-n).map((m) => m.value)))} a month below the earlier average for ${n} months.`
+}
+
+/** Whether other everyday spending rose while this fell, over the latest complete month. */
+function offset(l: Ledger, i: Intention, earlier: string[]) {
+  const last = l.complete.filter((m) => m >= i.since && m < l.current).at(-1)
+  if (!last || !earlier.length) return ''
+  const mine = (r: { categoryId: string; cls: string }) => (i.kind === 'category' ? r.categoryId === i.category : r.cls === 'recurring')
+  const sum = (month: string, own: boolean) => pick(l, month).filter((r) => habitual(r) && mine(r) === own).reduce((n, r) => n + r.amount, 0)
+  const saved = average(earlier.map((m) => sum(m, true))) - sum(last, true)
+  const rose = sum(last, false) - average(earlier.map((m) => sum(m, false)))
+  if (saved <= 0 || rose < 5000 || rose * 2 < saved) return ''
+  return ` Other everyday spending was ${money(rose)} higher in ${monthName(last)}, so ${rose >= saved ? 'the total did not fall' : 'only part of this reached the total'}.`
 }
 
 export const sinceMonth = (l: Ledger) => (l.state(l.current).state === 'current' && Number(l.today.slice(8)) <= 7 ? l.current : addMonths(l.current, 1))

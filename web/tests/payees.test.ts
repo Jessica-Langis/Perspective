@@ -40,7 +40,9 @@ describe('messy bank wording', () => {
 
   it('follows the same payee elsewhere, but not a way of paying', () => {
     for (const [i, d] of [['1', 'Zephyr Supply Northside'], ['2', 'Zephyr Supply Northside'], ['3', 'Venmo Sam'], ['4', 'Venmo Sam']]) db.txns.set(i, t(i, d, 'pets'))
-    expect(autoCategory(db, t('x', 'Zephyr Depot Lakeside'))).toBe('pets')
+    expect(autoCategory(db, t('x', 'Zephyr Supply Lakeside'))).toBe('pets')
+    // One shared word is too little to go on.
+    expect(autoCategory(db, t('x', 'Zephyr Depot Lakeside'))).toBe('')
     expect(autoCategory(db, t('x', 'Venmo Jordan'))).toBe('')
   })
 })
