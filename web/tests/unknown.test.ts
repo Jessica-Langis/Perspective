@@ -38,3 +38,15 @@ describe('debt-free leaving aside what is paid as required', () => {
     expect(debtsBesides(plan([mortgage, { ...car, date: null }]))).toBeNull()
   })
 })
+
+describe('usual spending from a few days of entries', () => {
+  it('does not multiply one purchase into many', () => {
+    for (const date of ['2026-12-26', '2026-12-19']) {
+      const db: any = emptyDB()
+      for (const a of DEFAULT_ACCOUNTS) db.accounts.set(a.id, a)
+      db.accounts.set('chk', { id: 'chk', name: 'Checking', kind: 'asset', subtype: 'checking' })
+      db.txns.set('t', { id: 't', date, description: 'Invented purchase', postings: [{ accountId: 'chk', amount: -200_000 }, { accountId: 'shopping', amount: 200_000 }] })
+      expect(engine('analyze', toWorld(db, '2026-12-29', '2026-12')).cash.scenarios[0].everydayPerMonth).toBe(200_000)
+    }
+  })
+})

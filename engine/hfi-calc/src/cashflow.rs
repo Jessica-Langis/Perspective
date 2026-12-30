@@ -1115,8 +1115,10 @@ pub fn forecast(input: &Inputs<'_>) -> Forecast {
         .map(|s| s.amount)
         .sum::<i64>()
         .max(0);
+    // Less than a month on record is not stretched into one: a few days with a
+    // large purchase would be forecast as that purchase many times over.
     let behaved_month = if history > 0 {
-        recent * 30 / history
+        recent * 30 / history.max(30)
     } else {
         0
     };
