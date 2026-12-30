@@ -23,6 +23,8 @@ export const UNCAT_IN = 'uncategorized-income'
 export const OPENING = 'opening-balances'
 /** Money moved, such as into savings kept elsewhere: neither spending, income nor saving. */
 export const TRANSFER = 'transfer'
+/** Categories added since the first release, which existing households are given. */
+export const LATER = [TRANSFER, 'clothing', 'student-loans']
 export const isCategory = (a?: Rec) => !!a && (a.kind === 'expense' || a.kind === 'income' || a.id === TRANSFER)
 
 const cat = (id: string, name: string, kind: 'expense' | 'income', necessity = ''): Rec => ({ id, name, kind, subtype: '', necessity, closed: false })
@@ -32,7 +34,8 @@ export const DEFAULT_ACCOUNTS: Rec[] = [
     ['children', 'Children', 'essential'], ['taxes', 'Taxes and fees', 'essential'], ['interest', 'Interest charges', 'essential'],
     ['dining', 'Dining out', 'discretionary'], ['shopping', 'Shopping', 'discretionary'], ['entertainment', 'Entertainment', 'discretionary'],
     ['subscriptions', 'Subscriptions', 'discretionary'], ['travel', 'Travel', 'discretionary'], ['home', 'Home improvement', 'discretionary'],
-    ['gifts', 'Gifts and giving', 'discretionary']].map(([id, name, n]) => cat(id, name, 'expense', n)),
+    ['gifts', 'Gifts and giving', 'discretionary'], ['clothing', 'Clothing', 'discretionary'],
+    ['student-loans', 'Student loans', 'essential']].map(([id, name, n]) => cat(id, name, 'expense', n)),
   cat(UNCAT_OUT, 'Uncategorized', 'expense'),
   cat('pay', 'Pay', 'income'), cat('interest-income', 'Interest and dividends', 'income'), cat('reimbursement', 'Reimbursements', 'income'),
   cat('other-income', 'Other income', 'income'), cat(UNCAT_IN, 'Uncategorized income', 'income'),

@@ -94,6 +94,13 @@ transfer** is Transfer, in or out. This also moves earlier entries. A category y
 by hand, or a rule of your own for the same payee, wins. If an online transfer was
 really a payment to a person, change its category.
 
+Paying a card (Chase, Capital One, Discover) is **Transfer**, because the card's own
+statement lists what was bought: import that statement, or the spending is not counted.
+**Student loans** covers Sallie Mae, Advs Ed and student loan wording. ChefStore,
+Martin's Fresh, Instacart and WinCo are Groceries; IKEA is Home improvement; Rudis is
+Clothing; ThredUp is Shopping; Hone is Health; Prog Direct is Insurance; Schwab (not
+Charles Schwab) is Transportation; "City of …" is Utilities.
+
 Other well-known shops are categorised too, but only when you have no rule or earlier
 habit for them, and earlier entries only if they were still Uncategorized.
 

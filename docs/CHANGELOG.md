@@ -1,5 +1,10 @@
 # Changelog
 
+## 30 December 2026, more payees (not yet published)
+
+- New **Clothing** and **Student loans** categories. Credit card payments are Transfer.
+  More grocers, shops, insurers, loan servicers and "City of" utilities are recognised.
+
 ## 30 December 2026, auto-sort (not yet published)
 
 - Money → Activity → **Auto-sort** files every uncategorized entry that clearly belongs
