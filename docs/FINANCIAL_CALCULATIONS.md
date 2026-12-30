@@ -99,6 +99,13 @@ again only once it is made up. Other goal dates are unchanged: they are the firs
 the target is met. The goal form shows what is left over the months to its date,
 rounded up.
 
+## Usual spending with little history
+
+Changed 29 December 2026. Spending on record was scaled to 30 days from however few days
+it covered, so one purchase three days old read as ten of them a month. With under 30
+days on record the total is now counted as one month, which can understate it; budget
+targets still apply when higher. The forecast says the figure is rough.
+
 ## Parity with the desktop application
 The calculation crates pass their own tests. The step that gathers records into
 their inputs was rewritten for the web and has **not** been compared
