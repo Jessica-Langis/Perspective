@@ -41,6 +41,7 @@ export function need(i: Insight): Need {
   if (is('match')) return say('Employer match going unclaimed', 'Open pay', PAY)
   if (is('deadline')) return say('A promotional rate will run out', 'Open debts', GOALS)
   if (is('deficit')) return say(i.title, 'Open goals', GOALS)
+  if (is('subs')) return say(i.title, 'Open subscriptions', 'money?tab=Subscriptions')
   if (is('buffer')) return say('Emergency money is thin', 'Open goals', GOALS)
   if (is('goal')) return say(i.title, 'Open goals', GOALS)
   if (is('strategy')) return say('A cheaper payoff order exists', 'Compare', GOALS)

@@ -23,6 +23,7 @@
 | D19 | Health is seven separate states with their own confidence, no score | Assignment |
 | D20 | Home opens on the last calendar month, qualified if incomplete (month to date if it has no records) | Never swap in an older month silently |
 | D21 | Unidentified deposits are never regular pay; one answer covers a payer | Overstating it would mislead |
+| D23 | Subscriptions is a fifth Money tab; it calculates and shows, and stores nothing | Owner request; keeps six destinations |
 | D22 | "+ Add" sits in the header, not floating | It covered figures and controls |
 
 Superseded: the desktop application's SQLite/encrypted-file storage and

@@ -8,6 +8,7 @@ import { BalancesButton } from '../ui/balances.tsx'
 import { valuedBalance } from '../logic/balances.ts'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
+import { Subscriptions } from '../ui/subscriptions.tsx'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, Fold, type Field } from '../ui/kit.tsx'
 import { money, addMonths, monthName, dateText } from '../data/format.ts'
 import { Rules } from './Documents.tsx'
@@ -309,10 +310,11 @@ export default function Money({ params }: { params: URLSearchParams }) {
   const ids = params.get('ids')?.split(',') ?? []
   return (
     <>
-      <Tabs tabs={['Activity', 'Budget', 'Income and bills', 'Accounts']} value={tab} onChange={setTab} />
+      <Tabs tabs={['Activity', 'Budget', 'Income and bills', 'Subscriptions', 'Accounts']} value={tab} onChange={setTab} />
       {tab === 'Activity' && <><Transactions ids={ids} /><Fold title="Category rules"><Rules /></Fold></>}
       {tab === 'Budget' && <BudgetTab />}
       {tab === 'Income and bills' && <><Income /><Bills /></>}
+      {tab === 'Subscriptions' && <Subscriptions />}
       {tab === 'Accounts' && <Accounts />}
     </>
   )

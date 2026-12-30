@@ -86,6 +86,15 @@ A **possible double charge** (same account, amount and payee within a day, in th
 **Delete duplicate** removes one after asking: it stops counting and stays crossed out
 in Money. **Not a duplicate** puts the warning away.
 
+## Subscriptions
+
+Money → **Subscriptions** lists repeating charges that are a choice, highest yearly
+cost first; Home shows the total. Essential bills, housing, insurance and child care
+are left out. A charge needs to repeat three times to be found, or twice in the
+Subscriptions category or a year apart. Press one to see its charges. It is worked
+out from your entries, so check the list: it can miss some or include a regular
+purchase that is not a subscription.
+
 ## Updating balances
 
 Home → Net worth → **Update balances**, or Money → Accounts. Fill in what you

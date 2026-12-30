@@ -1,6 +1,11 @@
 # Changelog
 
-## 30 December 2026, duplicate entries (not yet published)
+## 30 December 2026, subscriptions (not yet published)
+
+- Money → Subscriptions lists repeating charges that are a choice, what they cost a
+  month and a year, price rises and new ones. Home shows the total.
+
+## 30 December 2026, duplicate entries
 
 - A possible double charge shows both entries line for line under Details, with
   **Delete duplicate** (asks first, keeps the bank's copy, Undo restores) and
