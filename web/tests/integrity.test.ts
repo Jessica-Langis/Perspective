@@ -15,7 +15,7 @@ import { ledger, period } from '../src/logic/spending.ts'
 import { spendingFindings } from '../src/logic/findings.ts'
 import { progress } from '../src/logic/intentions.ts'
 import { irregular, moved } from '../src/logic/reviewsteps.ts'
-import { reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
+import { clearReversedOps, reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
 import { autoCategory } from '../src/logic/sort.ts'
 import { markOps, subscriptions, summary } from '../src/logic/subscriptions.ts'
 
@@ -220,5 +220,18 @@ describe('undo, progress and yearly costs', () => {
   })
   it('detail follows the payee, and a tag wins', () => {
     expect([detailOf('transport', 'Chevron 123'), detailOf('transport', 'Chevron 123', ['boat']), detailOf('housing', 'Loan', ['loan principal'])]).toEqual(['Fuel', 'Boat', 'Loan payments'])
+  })
+})
+
+describe('clearing reversed imports', () => {
+  it('marks the file when an import is reversed, then removes only reversed records', () => {
+    const h = house()
+    h.db.batches.set('b1', { id: 'b1', merged: [], reversed: false } as any); h.db.batches.set('b2', { id: 'b2', merged: [], reversed: false } as any)
+    h.db.documents.set('d1', { id: 'd1', batchId: 'b1', status: 'processed' } as any); h.db.documents.set('d2', { id: 'd2', batchId: 'b2', status: 'processed' } as any)
+    h.txn('Kept', 'chk', -100, 'dining', { batchId: 'b2' }); h.txn('Gone', 'chk', -100, 'dining', { batchId: 'b1' })
+    run(h.db, reverseOps(h.db, 'b1'))
+    expect(h.db.documents.get('d1')!.status).toBe('reversed')
+    run(h.db, clearReversedOps(h.db))
+    expect([[...h.db.batches.keys()], [...h.db.documents.keys()], h.db.txns.size]).toEqual([['b2'], ['d2'], 1])
   })
 })

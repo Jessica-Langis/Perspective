@@ -184,3 +184,8 @@ Money → Activity (and both reviews) asks only what it cannot tell:
 
 In Subscriptions, **Confirm** or **Not a subscription** on anything detected. Tag an
 entry to change the "Detail" shown inside its category.
+
+## Reversed imports
+
+Documents → History → **Remove reversed imports** takes them off both lists. Your
+entries and the files in Drive are not touched.
