@@ -91,7 +91,7 @@ button.sort { min-height: 0; padding: 0; border: 0; background: none; color: inh
 .coverage td, .coverage thead th { text-align: center; padding: .35rem; }
 @media (max-width: 640px) {
   table:not(.compare):not(.coverage) thead { display: none; }
-  table:not(.compare):not(.coverage) tr { display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  table:not(.compare):not(.coverage) tr { display: grid; grid-template-columns: minmax(40%, 1fr) minmax(0, auto); gap: 0 .75rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
   table:not(.compare):not(.coverage) td { border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
   table:not(.compare):not(.coverage) td.num::before { content: attr(data-label) " "; color: var(--soft); font-size: .72rem; }
   .wide { display: none; }
@@ -157,6 +157,9 @@ pre { white-space: pre-wrap; font-size: .78rem; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .stats { grid-template-columns: 1fr 1fr; }
   table:not(.compare):not(.coverage) td[data-label="Description"] { order: -1; grid-column: 1 / -1; font-weight: 600; }
+  /* A file name leads its row and the buttons take a line of their own. */
+  table:not(.compare):not(.coverage) td:is([data-label="Name"], [data-label="File"]) { order: -1; grid-column: 1 / -1; font-weight: 600; }
+  table:not(.compare):not(.coverage) td[data-label=""] { grid-column: 1 / -1; }
   table.compare { font-size: .8rem; } table.compare th, table.compare td { padding: .4rem .3rem; } table.compare tbody th { font-weight: 500; }
   .filters > input, .filters > select, .filters label:not(.check) { flex: 1 1 140px; min-width: 0; }
   .top { min-height: 0; padding-top: 1rem; }

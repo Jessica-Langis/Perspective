@@ -1,5 +1,9 @@
 # Changelog
 
+## 30 December 2026, document list on phones
+
+- A long file name no longer squeezes the other columns to one letter per line.
+
 ## 29 December 2026, usual spending
 
 - A few days of entries are no longer multiplied up into a month's spending.
