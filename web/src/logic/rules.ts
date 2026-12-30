@@ -19,7 +19,7 @@ const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)
   ['youtube', /youtube/, 'entertainment'], ['paramount', /paramount/, 'entertainment'], ['ufc', /\bufc/, 'entertainment'],
   ['meta', /\b(meta|facebk)\b/, 'entertainment'], ['safeway', /\bsafeway/, 'groceries'],
   ['chefstore', /chef ?'?store/, 'groceries'], ["martin's fresh", /martin'?s fresh/, 'groceries'], ['instacart', /instacart/, 'groceries'], ['winco', /\bwinco/, 'groceries'],
-  ['ikea', /\bikea\b/, 'home'], ['rudis', /\brudis\b/, 'clothing'], ['thredup', /thred ?up/, 'shopping'], ['hone', /\bhone\b/, 'health'],
+  ['ikea', /\bikea\b/, 'housing'], ['rudis', /\brudis\b/, 'shopping'], ['thredup', /thred ?up/, 'shopping'], ['hone', /\bhone\b/, 'health'],
   ['prog direct', /\bprog(ressive)? direct/, 'insurance'], ['schwab', /^(?!.*charles).*\bschwab/, 'transport'], ['city of', /\bcity of\b/, 'utilities'],
   ['student loan', /stud(e)?nt ?l(oa)?n|\badvs ?ed|sallie ?mae/, 'student-loans']] as const)
   .map(([contains, pattern, categoryId]) => ({ id: `fixed-${contains}`, contains: '', pattern, categoryId, priority: 0, enabled: true, source: 'fixed', bothWays: categoryId === 'transfer' }))
@@ -34,17 +34,18 @@ const KNOWN: [RegExp, string][] = [
   [/trader joe|whole foods|wholefds|kroger|aldi\b|publix|wegmans|h-e-b|sprouts|costco|grocery/, 'groceries'],
   [/\b(shell|chevron|exxon|mobil|arco)\b|\buber\b|\blyft\b|parking|\btoll\b/, 'transport'],
   [/\btarget\b|wal-?mart|best ?buy|\bebay\b|\betsy\b/, 'shopping'],
-  [/home depot|lowe'?s/, 'home'],
+  [/home depot|lowe'?s/, 'housing'],
   [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema/, 'entertainment'],
   [/\bcvs\b|walgreens|pharmacy|dental/, 'health'],
   [/comcast|xfinity|verizon|t-?mobile|at&t|spectrum|pg&e|water (dept|utility)|electric/, 'utilities'],
   [/geico|state farm|progressive|allstate/, 'insurance'],
-  [/airlines?\b|airbnb|marriott|hilton|expedia/, 'travel'],
+  [/airlines?\b|airbnb|marriott|hilton|expedia/, 'entertainment'],
   [/\b(rent|mortgage|hoa)\b/, 'housing'],
   [/\b(gym|fitness|membership|subscription)\b/, 'subscriptions'],
   [/day ?care|preschool|tuition/, 'children'],
-  [/\b(interest|finance) charge/, 'interest'],
+  [/\b(interest|finance) charge/, 'taxes'],
   [/\bdmv\b|\btax(es)?\b/, 'taxes'],
+  [/chewy|petco|pet ?smart|veterinar|\bvet (clinic|hospital)|animal (clinic|hospital)/, 'pets'],
   [/\b(cafe|coffee|restaurant|grill|bakery|diner|taqueria|sushi)\b/, 'dining'],
 ]
 const KNOWN_WHY = 'A well-known merchant'

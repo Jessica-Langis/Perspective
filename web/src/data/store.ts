@@ -1,4 +1,5 @@
 import { fixedOps } from '../logic/rules.ts'
+import { mergeOps } from '../logic/merge.ts'
 import { COLLECTIONS, DEFAULT_ACCOUNTS, emptyDB, LATER, type Collection, type DB, type Op, type Rec, uid } from './model.ts'
 import type { Api } from './google.ts'
 import { engine } from '../engine.ts'
@@ -97,6 +98,8 @@ export function createStore(backend: Backend) {
       const missing = DEFAULT_ACCOUNTS.filter((a) => LATER.includes(a.id) && !db.accounts.has(a.id) && !names.has(a.name.toLowerCase()))
       await apply(missing.map((a) => ({ c: 'accounts' as const, id: a.id, v: a })), '', false).catch(() => {})
     }
+    const merged = mergeOps(db)
+    try { for (let i = 0; i < merged.length; i += 100) await apply(merged.slice(i, i + 100), '', false) } catch { /* finished next time */ }
     const moved = fixedOps(db)
     for (let i = 0; i < moved.length; i += 100) await apply(moved.slice(i, i + 100), '', false).catch(() => {})
   }

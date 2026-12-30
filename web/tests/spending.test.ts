@@ -109,7 +109,7 @@ describe('spending intelligence', () => {
   it('8 a large trip counts in the total but not in habits', () => {
     const h = house(); h.ordinary()
     h.put('projects', { id: 'trip', name: 'Trip' })
-    h.spend('2026-11-18', 'Sky Airways', 300_000, 'travel', { projectId: 'trip' })
+    h.spend('2026-11-18', 'Sky Airways', 300_000, 'entertainment', { projectId: 'trip' })
     const { a, l, insights } = read(h.db)
     expect(l.totals('2026-11')).toMatchObject({ spending: 530_000, ordinary: 230_000 })
     expect(find(insights, 'irregular-2026-11')?.impact).toBe(300_000)
@@ -139,7 +139,7 @@ describe('spending intelligence', () => {
     h.txn('2026-11-12', 'Book Shop', 'card', -20_000, 'shopping')
     h.txn('2026-11-26', 'Card payment', 'chk', -20_000, 'card')
     h.txn('2026-11-27', 'To savings', 'chk', -80_000, 'sav')
-    h.put('txns', { id: 'lp', date: '2026-11-20', description: 'Car loan', postings: [{ accountId: 'chk', amount: -42_000 }, { accountId: 'loan', amount: 36_000 }, { accountId: 'interest', amount: 6_000 }] })
+    h.put('txns', { id: 'lp', date: '2026-11-20', description: 'Car loan', postings: [{ accountId: 'chk', amount: -42_000 }, { accountId: 'loan', amount: 36_000 }, { accountId: 'taxes', amount: 6_000 }] })
     const { l } = read(h.db)
     const t = l.totals('2026-11')
     expect(t).toMatchObject({ spending: 256_000, saved: 80_000, principal: 36_000 })

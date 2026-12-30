@@ -1,5 +1,17 @@
 # Changelog
 
+## 30 December 2026, pets (not yet published)
+
+- A **Pets** category; pet shops and vets are recognised.
+- Fewer categories: Home improvement joins Housing; Clothing and Gifts join Shopping;
+  Travel joins Entertainment; Interest charges joins Fees and taxes. Entries, rules,
+  planned costs and targets move with them.
+
+## 30 December 2026, system bar colour (not yet published)
+
+- The phone's status and navigation bars follow the chosen theme, where the phone
+  allows it.
+
 ## 30 December 2026, more payees (not yet published)
 
 - New **Clothing** and **Student loans** categories. Credit card payments are Transfer.

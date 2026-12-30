@@ -66,7 +66,7 @@ export function payment(db: DB, debtId: string, amount: number, owed = owedOn(db
     principal, interest, escrow,
     postings: [
       { accountId: debtId, amount: principal },
-      { accountId: 'interest', amount: interest },
+      { accountId: 'taxes', amount: interest },
       { accountId: escrowTo, amount: escrow },
     ].filter((p) => p.amount !== 0),
   }
