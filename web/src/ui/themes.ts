@@ -11,5 +11,8 @@ export function applyLook(look: Look) {
   const dark = look.mode === 'dark' || (look.mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = look.theme
   document.documentElement.dataset.mode = dark || (look.theme === 'celestial' && look.mode === 'auto') ? 'dark' : 'light'
+  // The phone's own bars, above and below the app, take the theme's colour too.
+  const style = getComputedStyle(document.documentElement)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', style.getPropertyValue(document.documentElement.dataset.mode === 'dark' ? '--surface' : '--accent').trim())
   try { localStorage.setItem('perspective-look', JSON.stringify(look)) } catch { /* private window */ }
 }

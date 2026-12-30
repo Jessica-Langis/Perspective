@@ -1,5 +1,10 @@
 # Changelog
 
+## 30 December 2026, system bar colour (not yet published)
+
+- The phone's status and navigation bars follow the chosen theme, where the phone
+  allows it.
+
 ## 30 December 2026, more payees (not yet published)
 
 - New **Clothing** and **Student loans** categories. Credit card payments are Transfer.
