@@ -172,3 +172,15 @@ Plan → What if. Enter the price and whether it is paid
 with money you have or a loan; the next 12 months are shown as now and with it.
 **Lose a job** and **New monthly cost** work the same way. Nothing is kept unless
 you press **Save to compare**.
+
+## Transfers and loans
+
+Money → Activity (and both reviews) asks only what it cannot tell:
+
+- **What a loan is for**, when its name does not say.
+- **Transfers seen on both accounts**: press **Link**; each then counts once, as
+  neither spending nor income. Undo is at the top.
+- **Possible transfers**: **Transfer** leaves it out; **Not one** keeps it counted.
+
+In Subscriptions, **Confirm** or **Not a subscription** on anything detected. Tag an
+entry to change the "Detail" shown inside its category.

@@ -214,6 +214,12 @@ button.figure { display: flex; flex-direction: column; align-items: flex-start; 
 .where select { min-height: 36px; font-size: .88rem; }
 .reconcile { margin: .5rem 0 0; }
 .autosort { align-items: center; margin-bottom: .6rem; }
+.checks { margin-bottom: .6rem; }
+.checks .lines li { display: flex; flex-wrap: wrap; }
+.checks .lines li > span:first-child { flex: 1 1 10rem; }
+.checks .fold { margin-bottom: .4rem; }
+.subs li > .row { gap: .4rem; flex-wrap: wrap; margin: 0 0 .4rem; }
+.subs li > .row button { font-size: .8rem; }
 .subs { list-style: none; margin: 0; padding: 0; }
 .subs li { border-bottom: 1px solid var(--line); padding: .55rem 0; }
 .subs span:first-child { flex: 1; min-width: 0; }

@@ -1,6 +1,7 @@
 # Handoff
 
-State on 28 December 2026. Spending intelligence and its refinement (29 December)
+State on 30 December 2026. Integrity and automation work is on branch
+`claude/data-integrity`, not published (INTEGRITY_AUTOMATION.md). Earlier state, 28 December: Spending intelligence and its refinement (29 December)
 are published; check them on the live app (SPENDING_INTELLIGENCE.md).
 
 1. **Overview:** web rebuild of the household finance app; records in your Google

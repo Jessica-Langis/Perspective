@@ -1,5 +1,5 @@
 import { fixedOps, isTravel } from '../logic/rules.ts'
-import { mergeOps, travelOps } from '../logic/merge.ts'
+import { batches, mergeOps, travelOps } from '../logic/merge.ts'
 import { COLLECTIONS, DEFAULT_ACCOUNTS, emptyDB, LATER, type Collection, type DB, type Op, type Rec, uid } from './model.ts'
 import type { Api } from './google.ts'
 import { engine } from '../engine.ts'
@@ -98,10 +98,8 @@ export function createStore(backend: Backend) {
       const missing = DEFAULT_ACCOUNTS.filter((a) => LATER.includes(a.id) && !db.accounts.has(a.id) && !names.has(a.name.toLowerCase()))
       await apply(missing.map((a) => ({ c: 'accounts' as const, id: a.id, v: a })), '', false).catch(() => {})
     }
-    const merged = [...mergeOps(db)]
-    try { for (let i = 0; i < merged.length; i += 100) await apply(merged.slice(i, i + 100), '', false) } catch { /* finished next time */ }
-    const back = travelOps(db, isTravel)
-    try { for (let i = 0; i < back.length; i += 100) await apply(back.slice(i, i + 100), '', false) } catch { /* finished next time */ }
+    try { for (const part of batches(mergeOps(db))) await apply(part, '', false) } catch { /* finished next time */ }
+    try { for (const part of batches(travelOps(db, isTravel))) await apply(part, '', false) } catch { /* finished next time */ }
     const moved = fixedOps(db)
     for (let i = 0; i < moved.length; i += 100) await apply(moved.slice(i, i + 100), '', false).catch(() => {})
   }
@@ -132,6 +130,14 @@ export function createStore(backend: Backend) {
     return queue(run)
   }
 
+  /** A large change saved in pieces, undone as one. */
+  async function applyAll(ops: Op[], label: string) {
+    const before = ops.map((o) => ({ c: o.c, id: o.id, v: db[o.c].get(o.id) ?? null }))
+    let done = 0
+    try { for (const part of batches(ops)) { await apply(part, '', false); done += part.length } }
+    finally { if (done) { undo.push({ label, ops: before.slice(0, done) }); if (undo.length > 20) undo.shift(); changed() } }
+  }
+
   return {
     get db() { return db },
     get version() { return version },
@@ -139,7 +145,8 @@ export function createStore(backend: Backend) {
     load,
     refresh,
     apply,
-    async undo() { const last = undo.pop(); if (last) await apply(last.ops, last.label, false) },
+    async undo() { const last = undo.pop(); if (last) for (const part of batches(last.ops)) await apply(part, last.label, false) },
+    applyAll,
     subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
   }
 }

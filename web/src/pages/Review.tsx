@@ -9,6 +9,13 @@ import { coverage as statements } from '../logic/documents.ts'
 import { spendingChanges } from '../logic/home.ts'
 import { safeId } from '../logic/insights.ts'
 import { ledger } from '../logic/spending.ts'
+import { Checks } from '../ui/checks.tsx'
+import { doubles, irregular, moved } from '../logic/reviewsteps.ts'
+import { unknownLoans } from '../logic/loans.ts'
+import { possibleTransfers, transferPairs } from '../logic/transfers.ts'
+import { intentions, progress } from '../logic/intentions.ts'
+import { listed, running, subscriptions, summary } from '../logic/subscriptions.ts'
+import { coverageByPrimary } from '../logic/spending.ts'
 import { categoriseOps, finishOps, lastReview, sinceLast, uncategorised, type Kind } from '../logic/review.ts'
 import { categorySide, moneySide } from '../logic/rules.ts'
 import { useApp } from '../ui/app.tsx'
@@ -105,22 +112,61 @@ function Changed() {
   const { db, a, today } = useApp()
   const spent = spendingChanges(db, today)
   const last = a.wealth.history.at(-2), net = a.wealth.totals.net
-  const { state } = ledger(db, a, today)
+  const l = ledger(db, a, today), { state } = l
+  const cover = coverageByPrimary(l)
+  const found = subscriptions(db, today), subs = summary(found, listed(db))
+  const fresh = found.filter((s) => running(s) && (s.isNew || s.was)).map((s) => `${s.name} ${s.was ? 'went up' : 'is new'}`)
+  const tracked = intentions(db).map((i) => progress(l, i))
   const gaps = spent ? [spent.prior, spent.month].filter((m) => state(m).state !== 'complete') : []
   return (
     <ul className="lines">
       {gaps.map((m) => <li key={m}><span className="warn">▲ {monthName(m)} may be incomplete ({state(m).why.replace(/\.$/, '')}), so this comparison may mislead.</span></li>)}
       {spent ? <><li><span>Spending in {monthName(spent.month)}</span><b>{money(spent.total)}</b></li>
-        <li><span>Against {monthName(spent.prior)}</span><b>{spent.total >= spent.before ? '▲' : '▼'} {money(Math.abs(spent.total - spent.before))}</b></li>
+        <li><span>Income in {monthName(spent.month)}</span><b>{money(l.totals(spent.month).income)}</b></li>
+        <li><span>Spending against {monthName(spent.prior)}</span><b>{spent.total >= spent.before ? '▲' : '▼'} {money(Math.abs(spent.total - spent.before))}</b></li>
         {spent.changes.map((c) => <li key={c.name}><span>— {c.name}</span><b>{c.now > c.before ? '▲' : '▼'} {money(Math.abs(c.now - c.before))}</b></li>)}</> : <li><span>Two full months of spending are needed to compare.</span></li>}
       <li><span>Net worth{last && `, against ${dateText(last.date)}`}</span><b>{money(net)}{last && ` (${net >= last.net ? '▲' : '▼'} ${money(Math.abs(net - last.net))})`}</b></li>
+      {cover && <li><span>Extra-job pay<br /><small>{cover.gap ? `Ordinary spending needed ${money(cover.gap)} a month of it` : 'Regular income covered ordinary spending'}</small></span><b>{money(cover.supplemental)} a month</b></li>}
+      {subs.count > 0 && <li><span>Subscriptions{fresh.length ? <><br /><small>{fresh.join(', ')}</small></> : null}</span><b>{money(subs.monthly)} a month</b></li>}
+      {tracked.map((t) => <li key={t.intention.id}><span>{t.title}<br /><small>{t.summary}</small></span></li>)}
       {a.plan.monthly && <li><span>Free to direct each month</span><b>{money(a.plan.monthly.free)}</b></li>}
       {a.plan.chosen.goals.map((g: any) => <li key={g.name}><span>{g.name}</span><b>{money(g.allocated)} of {money(g.target)}</b></li>)}
     </ul>
   )
 }
 
-const VIEWS: Record<string, () => React.ReactNode> = { 'New entries': NewEntries, 'Name the unnamed': Unnamed, 'Bills coming': BillsComing, Statements, Balances, 'Bills that changed': BillChanges, 'What changed': Changed }
+function Transfers() {
+  const { db, a, today, go } = useApp()
+  const twice = doubles(db, a, today)
+  return (
+    <>
+      <Checks />
+      {!!twice.length && <ul className="lines">{twice.map((i) => <li key={i.id}><span>{i.title}<br /><small>{i.why}</small></span><button className="quiet" onClick={() => go(`money?ids=${(i.txnIds ?? []).join(',')}`)}>See both</button></li>)}</ul>}
+      {!twice.length && !possibleTransfers(db).length && !transferPairs(db).length && !unknownLoans(db).length && <p className="good">✓ Nothing left to settle.</p>}
+    </>
+  )
+}
+
+function Moved() {
+  const { db, a, today } = useApp()
+  const list = moved(db, a, today)
+  if (!list.length) return <Empty>Nothing moved much against the same days before.</Empty>
+  return <ul className="lines">{list.map((c) => <li key={c.key}><span>{c.key}<br /><small>{c.label} against {c.against}: {c.driver}</small></span><b>{c.delta > 0 ? '▲' : '▼'} {money(Math.abs(c.delta))}</b></li>)}</ul>
+}
+
+function ComingUp() {
+  const { db, today } = useApp()
+  const rows = irregular(db, today)
+  if (!rows.length) return <Empty>No planned costs or tax bills are entered for the next year.</Empty>
+  return (
+    <>
+      <p className="muted">Expected, not spent yet. The monthly figure is what is not yet set aside, spread to the due date.</p>
+      <ul className="lines">{rows.map((c) => <li key={c.id}><span>{c.label}<br /><small>{dateText(c.date)} · {money(c.amount)}{c.held === null ? '' : ` · ${money(c.held)} set aside`}</small></span><b>{c.left ? `${money(c.perMonth)} a month` : 'Covered'}</b></li>)}</ul>
+    </>
+  )
+}
+
+const VIEWS: Record<string, () => React.ReactNode> = { 'Transfers and duplicates': Transfers, 'What moved': Moved, 'Coming up': ComingUp, 'New entries': NewEntries, 'Name the unnamed': Unnamed, 'Bills coming': BillsComing, Statements, Balances, 'Bills that changed': BillChanges, 'What changed': Changed }
 
 export default function Review({ params }: { params: URLSearchParams }) {
   const kind: Kind = params.get('kind') === 'monthly' ? 'monthly' : 'weekly'

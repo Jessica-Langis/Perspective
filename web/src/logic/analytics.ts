@@ -1,5 +1,6 @@
 // The Explore workspace: one row per category posting. Transfers have no
 import { loanPayment } from './loans.ts'
+import { detailOf } from './detail.ts'
 // category posting and receipt items describe a row without adding to it, so
 // neither can be counted twice.
 import { list, type DB, type Txn } from '../data/model.ts'
@@ -8,11 +9,11 @@ import { addDays } from '../data/format.ts'
 export type Fact = {
   txnId: string; categoryId: string; date: string; month: string; quarter: string; year: string; flow: 'Spending' | 'Income'
   category: string; necessity: string; merchant: string; account: string; accountType: string; member: string
-  employer: string; incomeClass: string; project: string; tags: string; recurring: string; documented: string; amount: number; items: { name: string; amount: number }[]
+  employer: string; incomeClass: string; project: string; tags: string; detail: string; recurring: string; documented: string; amount: number; items: { name: string; amount: number }[]
 }
 
 export const DIMENSIONS: [keyof Fact, string][] = [
-  ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year'], ['category', 'Category'], ['necessity', 'Necessity'], ['merchant', 'Merchant'],
+  ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year'], ['category', 'Category'], ['detail', 'Detail'], ['necessity', 'Necessity'], ['merchant', 'Merchant'],
   ['account', 'Account'], ['accountType', 'Account type'], ['flow', 'Income or spending'], ['incomeClass', 'Income kind'], ['employer', 'Employer'],
   ['member', 'Household member'], ['project', 'Project'], ['tags', 'Tags'], ['recurring', 'Recurring'], ['documented', 'Has document'],
 ]
@@ -35,7 +36,8 @@ export function facts(db: DB, merchantOf: (d: string) => string, recurringNames:
     // as the interest.
     const loan = loanPayment(db, t)
     const postings = loan ? [...t.postings.filter((p) => db.accounts.get(p.accountId)?.kind !== 'expense' || p.accountId !== 'taxes'),
-      { accountId: loan.categoryId, amount: loan.amount, tags: ['loan payment'] } as (typeof t.postings)[number]] : t.postings
+      { accountId: loan.categoryId, amount: loan.principal, tags: [loan.rated ? 'loan principal' : 'loan payment, interest unknown'] } as (typeof t.postings)[number],
+      ...(loan.interest ? [{ accountId: loan.categoryId, amount: loan.interest, tags: ['loan interest'] } as (typeof t.postings)[number]] : [])] : t.postings
     for (const p of postings) {
       const c = db.accounts.get(p.accountId)
       if (!c || (c.kind !== 'expense' && c.kind !== 'income')) continue
@@ -50,7 +52,7 @@ export function facts(db: DB, merchantOf: (d: string) => string, recurringNames:
         // Regular pay only when something says so: the entry, a job's name, or an earlier answer for this payer.
         incomeClass: income ? t.incomeClass || (p.accountId === 'reimbursement' ? 'reimbursement' : job ? (job.supplemental ? 'supplemental' : 'baseline')
           : told.get(key) ?? (/\b(interest|dividend)/i.test(t.description) ? 'other' : 'unconfirmed')) : 'Not income',
-        project: (t.projectId && db.projects.get(t.projectId)?.name) || 'No project', tags: p.tags?.join(', ') || 'No tag', recurring: rec.has(key) ? 'Recurring' : 'Other',
+        project: (t.projectId && db.projects.get(t.projectId)?.name) || 'No project', tags: p.tags?.join(', ') || 'No tag', detail: detailOf(p.accountId, t.description, p.tags), recurring: rec.has(key) ? 'Recurring' : 'Other',
         documented: t.docIds?.length ? 'Documented' : 'No document', amount: income ? -p.amount : p.amount, items: p.items ?? [],
       })
     }

@@ -1,5 +1,17 @@
 # Known issues
 
+From the integrity work, 30 December 2026:
+
+- Travel was already restored on the live app by the earlier code, which moved every
+  Shopping part of an entry tagged travel. Check split entries there.
+- Category rules, targets and bills that travel was folded into were not moved back.
+- Transfers with no transfer wording on either side are never paired.
+- An unrecognised refund still counts as income; change its category to fix it.
+- A reimbursement is still not matched to the purchase it repays.
+- Loan interest remains an estimate from the rate.
+- Subscriptions can be confirmed or dismissed, but a detected price cannot be edited.
+- The weekly review has not been timed. Not tried on a physical phone or live Google.
+
 Found 29 December 2026, not yet fixed (details in AUDIT_2026-12-29):
 
 - A payment above a debt's required amount, with no schedule, is also counted as

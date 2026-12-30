@@ -1,14 +1,14 @@
 // Opportunities and risks with their evidence, and the monthly briefing. Every
 // figure comes from the records or the engine; nothing is estimated beyond them.
 import { list, UNCAT_IN, UNCAT_OUT, type DB, type Txn } from '../data/model.ts'
-import { money, pct, addDays, addMonths, dayGap, monthName } from '../data/format.ts'
+import { money, pct, addDays, addMonths, dayGap, monthName, dateText } from '../data/format.ts'
 import { coverage } from './documents.ts'
 import { extraPay, debtsBesides } from './home.ts'
 import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
 import { facts } from './analytics.ts'
-import { listed, subscriptions, summary } from './subscriptions.ts'
+import { listed, running, subscriptions, summary } from './subscriptions.ts'
 import { habitual, ledger, period, type Ledger, type Period, type Row, type Side } from './spending.ts'
 import { spendingFindings } from './findings.ts'
 
@@ -89,7 +89,10 @@ export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(
       action: 'Check the plan or cancel if you no longer use it.', impact: (last - before) * (r.cadence === 'yearly' ? 1 : 12), basis: 'a year, at the new price', evidence: [['Last charged', r.lastDate]], txnIds: r.rows.map((x: any) => x.txnId) })
   }
 
-  const subs = summary(subscriptions(db, today), listed(db))
+  const charged = subscriptions(db, today)
+  for (const s of charged) if (running(s) && s.cadence === 'yearly' && s.next && s.next >= today && s.next <= addDays(today, 45)) add({ id: `renews-${s.id}`, level: 'idea', category: 'predictive', domain: 'spending',
+    title: `${s.name} is likely to renew about ${dateText(s.next, today)}`, why: `It charged ${money(s.amount, true)} a year before.`, action: 'Cancel before then if you no longer use it.', impact: s.amount, basis: 'once', due: s.next, evidence: [], txnIds: s.txnIds })
+  const subs = summary(charged, listed(db))
   if (subs.count) add({ id: 'subs-total', level: 'idea', category: 'opportunity', domain: 'spending',
     title: `${subs.count} subscription${subs.count === 1 ? '' : 's'}: ${money(subs.monthly)} a month`, why: `${money(subs.yearly)} a year. The largest: ${subs.names.slice(0, 3).join(', ')}.`, impact: subs.yearly, basis: 'a year', evidence: [], go: SUBS })
 

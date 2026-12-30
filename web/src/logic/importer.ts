@@ -2,8 +2,8 @@
 import { engine } from '../engine.ts'
 import { list, uid, OPENING, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 import { addDays, dayGap, money } from '../data/format.ts'
-import { categorySide, moneySide, suggest, applyRule } from './rules.ts'
-import { debtFor, openingMoves, owedOn, payment } from './debtpay.ts'
+import { categorySide, moneySide, suggest, applyRule, MOVING } from './rules.ts'
+import { debtFor, debtsOwed, openingMoves, owedOn, payment } from './debtpay.ts'
 
 export type Mapping = {
   skipLines: number; date: number; dateFormat: 'monthDayYear' | 'yearMonthDay' | 'dayMonthYear'; description: number
@@ -40,13 +40,21 @@ export function detectMapping(sample: string[][]): { mapping: Mapping; confident
 
 export type PreviewRow = { line: number; status: 'new' | 'entered' | 'duplicate' | 'transfer' | 'error'; error?: string; txn?: Txn; why?: string; matchId?: string; debt?: { accountId: string; principal: number } }
 
-const counterpart = (db: DB, accountId: string, amount: number, date: string, used: Set<string>) =>
+const PAID = /payment|autopay|online pmt|thank you|e-?pay/i
+
+/** The other account's record of this same movement: amount and date are not enough on their own. */
+const counterpart = (db: DB, accountId: string, amount: number, date: string, description: string, used: Set<string>) =>
   (list(db, 'txns') as Txn[]).find((t) => {
     if (t.voided || used.has(t.id) || t.postings.length !== 2) return false
     const side = moneySide(db, t)
     const other = categorySide(db, t)
-    return !!side && !!other && side.accountId !== accountId && side.amount === -amount && Math.abs(dayGap(t.date, date)) <= 4 &&
-      (other.accountId === 'transfer' || /transfer|xfer|payment|autopay|online pmt|thank you/i.test(t.description))
+    if (!side || !other || side.accountId === accountId || side.amount !== -amount || Math.abs(dayGap(t.date, date)) > 4) return false
+    if (other.accountId === 'transfer') return MOVING.test(description.toLowerCase()) || PAID.test(description)
+    // Anything the household filed by hand, or a real category, is left as it is.
+    if (t.locked || !['uncategorized-expense', 'pay'].includes(other.accountId)) return false
+    const card = db.accounts.get(accountId)?.subtype === 'creditCard' || db.accounts.get(side.accountId)?.subtype === 'creditCard'
+    const says = (d: string) => MOVING.test(d.toLowerCase()) || (card && PAID.test(d))
+    return says(t.description) && says(description)
   })
 
 /** A transfer already recorded from the other account's statement. */
@@ -71,6 +79,8 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
   const ids = new Set<string>()
   for (const t of list(db, 'txns') as Txn[]) {
     const side = t.postings.find((p) => p.accountId === accountId)
+    // A side folded into a linked transfer still knows its bank reference.
+    if (side && t.linkedInto && t.externalId) ids.add(`${accountId}|${t.externalId}`)
     if (!side || t.voided) continue
     const prints = t.prints?.[accountId] ?? t.print
     if (prints) existing.set(prints, (existing.get(prints) ?? 0) + 1)
@@ -88,11 +98,13 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
     if (duplicate) return { line: r.line, status: 'duplicate', txn: draft }
     const entry = asNew.has(r.line) ? undefined : typedIn(db, accountId, p.amount, p.date, used)
     if (entry) { used.add(entry.id); return { line: r.line, status: 'entered', txn: draft, matchId: entry.id, why: `Already entered as "${entry.description}" on ${entry.date}` } }
-    const match = counterpart(db, accountId, p.amount, p.date, used)
+    const match = counterpart(db, accountId, p.amount, p.date, p.description, used)
     if (match) { used.add(match.id); return { line: r.line, status: 'transfer', txn: draft, matchId: match.id, why: `Other side of "${match.description}" on ${match.date}` } }
     const s = suggest(db, draft)
-    // A rule the owner made wins; otherwise a debt payment is not a category.
-    const debtId = s.rule || notDebt.has(r.line) ? null : debtFor(db, accountId, p.amount, p.date, p.description)
+    // A rule the owner made wins; otherwise a debt payment is not a category. A card
+    // payment goes to the card itself when it is plain which one.
+    const debtId = notDebt.has(r.line) ? null : s.rule?.cardPayment ? cardPaid(db, p.description) ?? debtFor(db, accountId, p.amount, p.date, p.description)
+      : s.rule ? null : debtFor(db, accountId, p.amount, p.date, p.description)
     if (debtId) {
       const left = owed.get(debtId) ?? owedOn(db, debtId)
       const pay = payment(db, debtId, p.amount, left)
@@ -102,9 +114,17 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
         why: `Payment to ${db.accounts.get(debtId)?.name}${extra ? ` (${extra})` : ''}` }
     }
     let txn: Txn = { ...draft, postings: [draft.postings[0], { accountId: s.categoryId, amount: -p.amount }] }
-    if (s.rule) txn = applyRule(db, s.rule, txn) ?? txn
+    if (s.rule && !debtId) txn = applyRule(db, s.rule, txn) ?? txn
     return { line: r.line, status: 'new', txn, why: s.why }
   })
+}
+
+/** The one card owed money whose name carries the issuer the payment names. */
+function cardPaid(db: DB, description: string) {
+  const issuer = /chase|capital ?one|discover/i.exec(description)?.[0].toLowerCase().replace(' ', '')
+  if (!issuer) return null
+  const cards = debtsOwed(db).filter((a) => a.subtype === 'creditCard' && String(a.name).toLowerCase().replace(/ /g, '').includes(issuer))
+  return cards.length === 1 ? String(cards[0].id) : null
 }
 
 /** Rows being added that are dated on or before the account's opening balance. */
@@ -165,8 +185,19 @@ export const savedMapping = (db: DB, header: string): Rec | undefined => (header
 export function reverseOps(db: DB, batchId: string): Op[] {
   const batch = db.batches.get(batchId)
   if (!batch || batch.reversed) return []
+  const gone = (list(db, 'txns') as Txn[]).filter((t) => t.batchId === batchId)
+  const leaving = new Set(gone.map((t) => t.id))
+  // A linked transfer losing one side gives the other back as it was.
+  const restored = gone.flatMap((t): Op[] => {
+    const partner = db.txns.get(t.linked?.id ?? t.linkedInto) as Txn | undefined
+    if (!partner || leaving.has(partner.id)) return []
+    if (t.linked) { const { linkedInto: _, ...rest } = partner; return [{ c: 'txns', id: partner.id, v: { ...rest, voided: false } }] }
+    const { linked, ...rest } = partner
+    return [{ c: 'txns', id: partner.id, v: { ...rest, postings: linked.postings, prints: undefined } }]
+  })
   return [
-    ...(list(db, 'txns') as Txn[]).filter((t) => t.batchId === batchId).map((t): Op => ({ c: 'txns', id: t.id, v: null })),
+    ...gone.map((t): Op => ({ c: 'txns', id: t.id, v: null })),
+    ...restored,
     ...(batch.merged as { id: string; before: Txn }[]).filter((m) => db.txns.has(m.id) || m.id.startsWith('open-')).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
     { c: 'batches', id: batchId, v: { ...batch, reversed: true } },
   ]

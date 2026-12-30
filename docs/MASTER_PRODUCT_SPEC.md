@@ -2448,3 +2448,9 @@ changing and why it matters, with drill-through, optional intentions and health 
 separate areas (no score). "Can we afford it?" is not prominent on Home. Six
 destinations stay. Invented data only. Not published before owner review.
 See SPENDING_INTELLIGENCE.md.
+
+# 41. ADDENDUM: DATA INTEGRITY AND AUTOMATION (30 DECEMBER 2026)
+
+Added by a later owner assignment. Uncertain records are asked about rather than
+assumed; owner answers outrank built-in rules; no new destinations, services or Home
+cards. See INTEGRITY_AUTOMATION.md. Not published before owner approval.

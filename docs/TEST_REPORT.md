@@ -82,3 +82,14 @@ and the screens added by the audit work while signed in. Also the installed app,
 real phones, the review's five-minute target,
 tablets, screen readers, keyboard-only walkthrough, scanned PDFs, DOCX and XLSX
 in the browser, image redaction in the browser, restore through the screens.
+
+## Data integrity and automation (30 December 2026)
+
+- `npm test`: 218 passed (29 files). `cargo test --release` (engine): 123 passed, 1 ignored.
+- `npm run build` and `npm run check:public` pass. Engine and backend unchanged.
+- Browser, 360×780 and 1280×860, sample data with temporary made-up cases: no page
+  errors or sideways scrolling; a category panel closed without moving the page.
+- `tests/integrity.test.ts` holds one case per defect. Two earlier expectations
+  changed on purpose: loan payments are two rows (principal, interest), and a payee
+  sharing only its first word no longer inherits a category.
+- Not tested: physical phone, live backend, timed review.
