@@ -3,7 +3,9 @@
 ## 30 December 2026, transfer category (not yet published)
 
 - Amazon is filed under Shopping; YouTube, Paramount and UFC under Entertainment,
-  including earlier entries that were not set by hand.
+  including earlier entries that were not set by hand. Meta is Entertainment, Safeway
+  Groceries, and online transfers are Transfer.
+- Other well-known merchants are categorised when nothing else says where they go.
 
 - **Transfer** category for money moved, such as into savings: it counts as neither
   spending, income nor savings.

@@ -88,9 +88,14 @@ in Money. **Not a duplicate** puts the warning away.
 
 ## Payees always filed the same way
 
-Money paid to **Amazon** goes under Shopping; to **YouTube, Paramount or UFC** under
-Entertainment. This also moves earlier entries. A category you set by hand, or a rule
-of your own for the same payee, wins.
+Money paid to **Amazon** goes under Shopping; to **YouTube, Paramount, UFC or Meta**
+under Entertainment; to **Safeway** under Groceries. Anything worded **online
+transfer** is Transfer, in or out. This also moves earlier entries. A category you set
+by hand, or a rule of your own for the same payee, wins. If an online transfer was
+really a payment to a person, change its category.
+
+Other well-known shops are categorised too, but only when you have no rule or earlier
+habit for them, and earlier entries only if they were still Uncategorized.
 
 ## Transfers
 
