@@ -9,6 +9,9 @@ import { valuedBalance } from '../logic/balances.ts'
 import { monthlyFrom, openingBalance } from '../logic/pay.ts'
 import { useApp, Records, Setting } from '../ui/app.tsx'
 import { Subscriptions } from '../ui/subscriptions.tsx'
+import { SortSheet } from '../ui/sort.tsx'
+import { autoSortOps } from '../logic/sort.ts'
+import { uncategorised } from '../logic/review.ts'
 import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, Fold, type Field } from '../ui/kit.tsx'
 import { money, addMonths, monthName, dateText } from '../data/format.ts'
 import { Rules } from './Documents.tsx'
@@ -112,6 +115,28 @@ function Learn({ txn, categoryId, onClose }: { txn: Txn; categoryId: string; onC
         <button className="quiet" onClick={onClose}>Just this one</button>
       </div>
     </Sheet>
+  )
+}
+
+/** Files every unnamed entry that clearly belongs somewhere, and offers the rest by payee. */
+function AutoSort() {
+  const { db, store, canEdit, run } = useApp()
+  const [sorting, setSorting] = useState(false)
+  const left = uncategorised(db).length
+  if (!canEdit || (!left && !sorting)) return null
+  const sort = () => {
+    const ops = autoSortOps(store.db)
+    const rest = uncategorised(store.db).length - ops.length
+    void run(async () => { for (let i = 0; i < ops.length; i += 100) await store.apply(ops.slice(i, i + 100), 'Auto-sort') },
+      !ops.length ? 'Nothing could be sorted automatically' : `Sorted ${ops.length}${rest ? `, ${rest} left to choose` : ''}`)
+  }
+  return (
+    <div className="row autosort">
+      <button onClick={sort}>Auto-sort</button>
+      <button className="quiet" onClick={() => setSorting(true)}>Sort by payee</button>
+      <span className="muted">{left} uncategorized</span>
+      {sorting && <SortSheet onClose={() => setSorting(false)} />}
+    </div>
   )
 }
 
@@ -312,7 +337,7 @@ export default function Money({ params }: { params: URLSearchParams }) {
   return (
     <>
       <Tabs tabs={['Activity', 'Budget', 'Income and bills', 'Subscriptions', 'Accounts']} value={tab} onChange={setTab} />
-      {tab === 'Activity' && <><Transactions ids={ids} /><Fold title="Category rules"><Rules /></Fold></>}
+      {tab === 'Activity' && <><AutoSort /><Transactions ids={ids} /><Fold title="Category rules"><Rules /></Fold></>}
       {tab === 'Budget' && <BudgetTab />}
       {tab === 'Income and bills' && <><Income /><Bills /></>}
       {tab === 'Subscriptions' && <Subscriptions />}

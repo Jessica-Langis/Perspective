@@ -97,6 +97,13 @@ really a payment to a person, change its category.
 Other well-known shops are categorised too, but only when you have no rule or earlier
 habit for them, and earlier entries only if they were still Uncategorized.
 
+## Auto-sort
+
+In Money → **Activity**, press **Auto-sort** to file every uncategorized entry that
+clearly belongs somewhere, using your rules, your earlier habits and well-known names.
+Anything unclear is left alone; **Sort by payee** lets you choose those, once each.
+**Undo** reverses the last batch of up to 100.
+
 ## Transfers
 
 Give an entry the category **Transfer** when money only moved, for example into a
