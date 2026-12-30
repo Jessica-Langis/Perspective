@@ -124,7 +124,15 @@ function Learn({ txn, categoryId, onClose }: { txn: Txn; categoryId: string; onC
 function AutoSort() {
   const { db, store, canEdit, run } = useApp()
   const [sorting, setSorting] = useState(false)
-  const left = uncategorised(db).length
+  const unsorted = uncategorised(db)
+  const left = unsorted.length
+  // Purchases should leave a card. A card whose unsorted entries mostly arrive was likely imported the wrong way round.
+  const reversed = list(db, 'accounts').filter((a) => {
+    if (a.subtype !== 'creditCard') return false
+    const mine = unsorted.map((t) => moneySide(db, t)).filter((m) => m?.accountId === a.id)
+    return mine.length >= 10 && mine.filter((m) => m!.amount > 0).length > mine.length * 0.7
+  })
+  const arriving = unsorted.filter((t) => (moneySide(db, t)?.amount ?? 0) > 0).length
   if (!canEdit || (!left && !sorting)) return null
   const sort = () => {
     const ops = autoSortOps(store.db)
@@ -136,7 +144,8 @@ function AutoSort() {
     <div className="row autosort">
       <button onClick={sort}>Auto-sort</button>
       <button className="quiet" onClick={() => setSorting(true)}>Sort by payee</button>
-      <span className="muted">{left} uncategorized</span>
+      <span className="muted">{left} uncategorized{arriving ? `, ${arriving} of them money in` : ''}</span>
+      {reversed.map((a) => <p key={a.id} className="warn">{a.name}: most unsorted entries show as money in. If they are purchases, the statement was imported with its signs reversed. Undo that import under Documents and import it again with “flip the sign” on.</p>)}
       {sorting && <SortSheet onClose={() => setSorting(false)} />}
     </div>
   )

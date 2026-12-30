@@ -7,11 +7,27 @@ import { safeId } from './insights.ts'
 export type Group = { id: string; name: string; key: string; way: 'in' | 'out'; txns: Txn[]; total: number; guess: string }
 
 /** The category an unnamed entry clearly belongs to, or '' to leave it for a person. */
+/** Words that say how money moved, not who it went to. */
+const VAGUE = new Set(['the', 'paypal', 'venmo', 'zelle', 'check', 'payment', 'online', 'transfer', 'purchase', 'withdrawal', 'point', 'sale', 'square'])
+
+/** Where every other entry from a payee beginning the same way went: a store in another town. */
+function sameName(db: DB, key: string) {
+  const first = key.split(' ')[0]
+  if (first.length < 4 || VAGUE.has(first)) return ''
+  const seen: string[] = []
+  for (const t of list(db, 'txns') as Txn[]) {
+    if (t.voided || merchantKey(t.description).split(' ')[0] !== first) continue
+    const id = categorySide(db, t)?.accountId
+    if (id && id !== UNCAT_IN && id !== UNCAT_OUT && (categorySide(db, t)!.amount > 0)) seen.push(id)
+  }
+  return seen.length >= 2 && seen.every((x) => x === seen[0]) ? seen[0] : ''
+}
+
 export function autoCategory(db: DB, t: Txn): string {
   const amount = moneySide(db, t)?.amount ?? 0
   const found = suggest(db, t).categoryId
   // Money in that nothing else claims is income; money out that nothing claims is left.
-  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : ''
+  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : sameName(db, merchantKey(t.description))
   const target = db.accounts.get(id)
   return target && !target.closed ? id : ''
 }

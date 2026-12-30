@@ -1,5 +1,10 @@
 # Changelog
 
+## 30 December 2026, fuller auto-sort (not yet published)
+
+- Many more merchants; store numbers stuck to a name no longer hide it; a payee seen
+  in another town follows the same category. Warns when a card looks sign-reversed.
+
 ## 30 December 2026, simpler categories (not yet published)
 
 - Eleven spending categories and one Income category; moved entries keep their old

@@ -17,8 +17,8 @@ export type Rule = Rec & {
 /** Payees the household always files the same way. Its own rules still come first. */
 const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)|\b(transfer|xfer) (to|from) (sav|savings|chk|checking)\b/, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
   ['youtube', /youtube/, 'shopping'], ['paramount', /paramount/, 'shopping'], ['ufc', /\bufc/, 'shopping'],
-  ['meta', /\b(meta|facebk)\b/, 'shopping'], ['safeway', /\bsafeway/, 'groceries'],
-  ['chefstore', /chef ?'?store/, 'groceries'], ["martin's fresh", /martin'?s fresh/, 'groceries'], ['instacart', /instacart/, 'groceries'], ['winco', /\bwinco/, 'groceries'],
+  ['meta', /\b(meta|facebk)\b/, 'shopping'], ['safeway', /safeway/, 'groceries'],
+  ['chefstore', /chef ?'?store/, 'groceries'], ["martin's fresh", /martin'?s fresh/, 'groceries'], ['instacart', /instacart/, 'groceries'], ['winco', /win ?co ?(foods?)?\b|winco/, 'groceries'],
   ['ikea', /\bikea\b/, 'housing'], ['rudis', /\brudis\b/, 'shopping'], ['thredup', /thred ?up/, 'shopping'], ['hone', /\bhone\b/, 'health'],
   ['prog direct', /\bprog(ressive)? direct/, 'transport'], ['schwab', /^(?!.*charles).*\bschwab/, 'transport'], ['city of', /\bcity of\b/, 'housing'],
   ['student loan', /stud(e)?nt ?l(oa)?n|\badvs ?ed|sallie ?mae/, 'student-loans']] as const)
@@ -30,24 +30,20 @@ FIXED.unshift(
 
 /** Well-known merchants: a first guess when the household has nothing of its own to go on. */
 const KNOWN: [RegExp, string][] = [
-  [/uber ?\*? ?eats|doordash|grubhub|starbucks|dunkin|mcdonald|chipotle|taco bell|chick-?fil-?a|subway|domino'?s|pizza/, 'dining'],
-  [/trader joe|whole foods|wholefds|kroger|aldi\b|publix|wegmans|h-e-b|sprouts|costco|grocery/, 'groceries'],
-  [/\b(shell|chevron|exxon|mobil|arco)\b|\buber\b|\blyft\b|parking|\btoll\b/, 'transport'],
-  [/\btarget\b|wal-?mart|best ?buy|\bebay\b|\betsy\b/, 'shopping'],
-  [/home depot|lowe'?s/, 'housing'],
-  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema/, 'shopping'],
-  [/\bcvs\b|walgreens|pharmacy|dental/, 'health'],
-  [/comcast|xfinity|verizon|t-?mobile|at&t|spectrum|pg&e|water (dept|utility)|electric/, 'housing'],
-  [/(homeowners?|renters?) ins/, 'housing'],
+  [/uber ?eats|door ?dash|grubhub|starbucks|dunkin|mcdonald|chipotle|taco (bell|time)|chick-?fil-?a|subway|domino'?s|pizza|wendy'?s|burger|sonic drive|panda express|jack in the box|arby'?s|\bkfc\b|popeyes|dutch bros|olive garden|applebee|dairy queen|denny'?s|\bihop\b|panera|five guys|in-n-out|\btst\b|teriyaki|brewing|brewery|espresso|donuts?\b/, 'dining'],
+  [/trader joe|whole foods|wholefds|kroger|\baldi\b|publix|wegmans|h-e-b|sprouts|costco|grocery|grocer\b|fred[ -]?meyer|albertsons|\bqfc\b|haggen|food ?maxx|sam'?s ?club|save ?a ?lot|food lion|\bmeijer\b|hy-?vee|ralphs|\bvons\b|super ?market|\bfoods\b|produce\b|butcher/, 'groceries'],
+  [/\b(shell|chevron|exxon|mobil|arco|conoco|sinclair|cenex|texaco|valero|phillips 66|maverik)\b|circle k|7-?eleven|fuel|gas station|\buber\b|\blyft\b|parking|\btoll\b|auto ?zone|o'?reilly|napa auto|jiffy lube|\btires?\b|car ?wash|auto (parts|repair|body|service)|\bdmv\b|licensing|marina/, 'transport'],
+  [/(homeowners?|renters?) ins|comcast|xfinity|verizon|t-?mobile|at&t|spectrum|ziply|centurylink|avista|pg&e|\bpud\b|water (dept|utility|district)|electric|sewer|garbage|disposal|waste management|home ?depot|lowe'?s|ace hardware|hardware|sherwin|nursery/, 'housing'],
   [/geico|state farm|progressive|allstate/, 'transport'],
-  [/airlines?\b|airbnb|marriott|hilton|expedia/, 'shopping'],
-  [/\b(rent|mortgage|hoa)\b/, 'housing'],
-  [/\b(gym|fitness|membership|subscription)\b/, 'subscriptions'],
-  [/day ?care|preschool|tuition/, 'children'],
-  [/\b(interest|finance) charge/, 'taxes'],
-  [/\bdmv\b|\btax(es)?\b/, 'taxes'],
+  [/apple\.? ?com.?bill|google (one|storage)|openai|chatgpt|adobe|microsoft|patreon|audible|siriusxm|peloton|\b(gym|fitness|membership|subscription)\b/, 'subscriptions'],
   [/chewy|petco|pet ?smart|veterinar|\bvet (clinic|hospital)|animal (clinic|hospital)/, 'pets'],
-  [/\b(cafe|coffee|restaurant|grill|bakery|diner|taqueria|sushi)\b/, 'dining'],
+  [/\bcvs\b|walgreens|rite ?aid|pharmacy|dental|dentist|orthodont|optical|optometr|\beye\b|clinic|hospital|medical|physician|pediatric|chiropract|therapy/, 'health'],
+  [/\btarget\b|wal-?mart|wm supercenter|best ?buy|\bebay\b|\betsy\b|\bross\b|t ?j ?maxx|marshalls|kohl'?s|old navy|macy'?s|nordstrom|dollar (tree|general)|michaels|hobby lobby|barnes|\brei\b|sporting|cabela|sephora|\bulta\b|temu|shein|wayfair/, 'shopping'],
+  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema|theat(er|re)|airlines?\b|alaska air|airbnb|marriott|hilton|expedia|hotel|\binn\b|museum|ticketmaster/, 'shopping'],
+  [/\b(rent|mortgage|hoa)\b/, 'housing'],
+  [/day ?care|preschool|tuition|school district|\bpta\b/, 'children'],
+  [/(interest|finance) charge|overdraft|\bnsf\b|atm fee|annual fee|service (charge|fee)|late fee|\btax(es)?\b/, 'taxes'],
+  [/\b(cafe|coffee|restaurant|grill|bakery|diner|taqueria|sushi|bistro|deli)\b/, 'dining'],
 ]
 const KNOWN_WHY = 'A well-known merchant'
 
@@ -56,6 +52,9 @@ export function merchantKey(description: string) {
   return description.toLowerCase().replace(/\b(pos|debit|credit|card|purchase|ach|payment|pmt|recurring|checkcard|visa|mc)\b/g, ' ')
     .replace(/[#*]?\b\w*\d\w*\b/g, ' ').replace(/[^a-z& ]+/g, ' ').trim().split(/\s+/).slice(0, 3).join(' ')
 }
+
+/** Bank wording with the store numbers and punctuation pulled apart from the names. */
+const wording = (s: string) => s.toLowerCase().replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').replace(/[_*#\s]+/g, ' ')
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim()
 
@@ -69,9 +68,9 @@ export function matches(db: DB, r: Rule, t: Txn) {
   // Money out only: pay or a refund from the same name is left as it is.
   if (r.cardPayment) {
     const account = side && db.accounts.get(side.accountId)
-    if (!r.pattern!.test(t.description.toLowerCase())) return false
+    if (!r.pattern!.test(wording(t.description))) return false
     if (r.cardPayment === 'out' ? !(side && side.amount < 0 && account?.kind === 'asset') : !(side && side.amount > 0 && account?.subtype === 'creditCard')) return false
-  } else if (r.pattern && (!r.pattern.test(t.description.toLowerCase()) || !(side && (r.bothWays || side.amount < 0)))) return false
+  } else if (r.pattern && (!r.pattern.test(wording(t.description)) || !(side && (r.bothWays || side.amount < 0)))) return false
   if (r.accountId && side?.accountId !== r.accountId) return false
   const size = Math.abs(side?.amount ?? 0)
   if (r.min != null && size < r.min) return false
@@ -155,7 +154,7 @@ export function suggest(db: DB, t: Txn): { categoryId: string; why: string; rule
     const best = [...seen].sort((a, b) => b[1] - a[1])[0]
     if (best && total >= 2 && best[1] / total >= 0.8) return { categoryId: best[0], why: `${best[1]} of ${total} earlier "${key}" entries` }
   }
-  const known = amount < 0 ? KNOWN.find(([re]) => re.test(t.description.toLowerCase())) : undefined
+  const known = amount < 0 ? KNOWN.find(([re]) => re.test(wording(t.description))) : undefined
   if (known) return { categoryId: known[1], why: KNOWN_WHY }
   // Money in is income unless something says otherwise; only spending waits to be sorted.
   return { categoryId: amount < 0 ? UNCAT_OUT : 'pay', why: 'Not recognised yet' }
