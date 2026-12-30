@@ -73,9 +73,11 @@ export type Health = { id: string; title: string; status: 'good' | 'improving' |
 export const HEALTH_LABEL: Record<Health['status'], string> = { good: 'On track', improving: 'Improving', watch: 'Watch', act: 'Needs attention', risk: 'At risk', unknown: 'Unknown' }
 
 /** Status and confidence in the data are separate: a good figure can rest on thin records. */
+const nonConsumer = (db: DB) => new Set(list(db, 'accounts').filter((x) => x.kind === 'liability' && !isConsumer(db, x.id)).map((x) => String(x.name)))
+
 /** Consumer debts carried at more than 8%, dearest first. */
 function dearDebts(db: DB, a: any): any[] {
-  const other = new Set(list(db, 'accounts').filter((x) => x.kind === 'liability' && !isConsumer(db, x.id)).map((x) => String(x.name)))
+  const other = nonConsumer(db)
   return a.plan.debts.filter((x: any) => !other.has(x.name) && x.terms && !x.terms.payInFull && x.terms.aprBp > 800).sort((x: any, y: any) => y.terms.aprBp - x.terms.aprBp)
 }
 
@@ -112,7 +114,9 @@ export function health(db: DB, a: any, l: Ledger): Health[] {
 
   // Consumer debt only: the mortgage and vehicle loans are looked at under Wealth.
   const now = consumerDebt(db, l.today).owed, then = consumerDebt(db, addDays(l.today, -365))
-  const debtH: Health = { id: 'debt', title: 'Consumer debt', status: !known ? 'unknown' : !now ? 'good' : then.recorded && now < then.owed ? 'improving' : then.recorded && now > then.owed ? 'watch' : 'good',
+  // Without a rate, what a balance costs is not known.
+  const unrated = a.plan.debts.some((x: any) => !x.terms && !nonConsumer(db).has(x.name))
+  const debtH: Health = { id: 'debt', title: 'Consumer debt', status: !known ? 'unknown' : !now ? 'good' : unrated ? 'unknown' : then.recorded && now < then.owed ? 'improving' : then.recorded && now > then.owed ? 'watch' : 'good',
     value: !known ? 'Unknown' : now ? `${money(now)} owed` : 'Nothing owed', confidence: conf(gaps('terms')), to: 'plan?tab=Goals and debt' }
   // A balance carried at a high rate is worth watching even while it falls.
   const dear = dearDebts(db, a)[0]
