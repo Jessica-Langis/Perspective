@@ -200,5 +200,16 @@ export function reverseOps(db: DB, batchId: string): Op[] {
     ...restored,
     ...(batch.merged as { id: string; before: Txn }[]).filter((m) => db.txns.has(m.id) || m.id.startsWith('open-')).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
     { c: 'batches', id: batchId, v: { ...batch, reversed: true } },
+    // The file is marked too, so it can be uploaded again.
+    ...list(db, 'documents').filter((d) => d.batchId === batchId).map((d): Op => ({ c: 'documents', id: d.id, v: { ...d, status: 'reversed' } })),
   ]
 }
+
+/** Files whose records were taken back, including ones reversed before the file was marked. */
+export const reversedDocs = (db: DB) => list(db, 'documents').filter((d) => d.status === 'reversed' || db.batches.get(d.batchId)?.reversed)
+
+/** Takes reversed imports and their files off the lists. No entries, and nothing in Drive, are touched. */
+export const clearReversedOps = (db: DB): Op[] => [
+  ...list(db, 'batches').filter((b) => b.reversed).map((b): Op => ({ c: 'batches', id: b.id, v: null })),
+  ...reversedDocs(db).map((d): Op => ({ c: 'documents', id: d.id, v: null })),
+]

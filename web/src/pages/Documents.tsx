@@ -9,7 +9,7 @@ import { extractFile, redactedCopy, type Extracted } from '../logic/extract.ts'
 import { DOC_TYPES, FOLDER_FOR, classify, extract, candidates, commitDocument, reverseDocument, coverage, missingFields, type DocType } from '../logic/documents.ts'
 import { assertUnchanged } from '../logic/entry.ts'
 import { redactText, findSensitive } from '../logic/redact.ts'
-import { detectMapping, previewImport, importOps, openingOverlap, reverseOps, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
+import { detectMapping, previewImport, importOps, openingOverlap, reverseOps, reversedDocs, clearReversedOps, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
 import { merchantKey, conflicts, ranked, preview, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
 import { SortSheet } from '../ui/sort.tsx'
@@ -265,7 +265,8 @@ export default function Documents() {
     for (const d of docs) if (['processed', 'matched'].includes(d.status) && d.driveId && api?.session && canEdit && !filed.current.has(d.id) && drive.find((f) => f.docId === d.driveId)?.folder === '01 - Inbox') { filed.current.add(d.id); void file(d).catch(() => filed.current.delete(d.id)) }
   }, [docs, drive])
 
-  const reverse = (d: Rec) => confirm(`Undo everything recorded from "${d.name}"?`) && run(() => store.apply(d.batchId ? [...reverseOps(db, d.batchId), { c: 'documents', id: d.id, v: { ...d, status: 'reversed' } }] : reverseDocument(db, d.id), 'Reverse import'), 'Reversed')
+  const reverse = (d: Rec) => confirm(`Undo everything recorded from "${d.name}"?`) && run(() => store.apply(d.batchId ? reverseOps(db, d.batchId) : reverseDocument(db, d.id), 'Reverse import'), 'Reversed')
+  const clearable = Math.max(list(db, 'batches').filter((b) => b.reversed).length, reversedDocs(db).length)
   const count = (...s: string[]) => docs.filter((d) => s.includes(d.status)).length
   const cover = coverage(db, today)
   const shown = docs.filter((d) => (tab === 'Inbox' ? ['review', 'pending', 'waiting', 'failed', 'unsupported'].includes(d.status) : true) && (!q || `${d.name} ${DOC_TYPES[d.type as DocType]} ${d.fields?.merchant ?? ''}`.toLowerCase().includes(q.toLowerCase())))
@@ -295,6 +296,9 @@ export default function Documents() {
           columns={[{ head: 'Added', cell: (d) => dateText(String(d.addedAt).slice(0, 10)), sort: (d) => d.addedAt }, { head: 'Name', cell: (d) => d.name, sort: (d) => d.name }, { head: 'Type', cell: (d) => DOC_TYPES[d.type as DocType] }, { head: 'Status', cell: (d) => <span className={['failed', 'unsupported'].includes(d.status) ? 'bad' : ['review', 'waiting', 'pending'].includes(d.status) ? 'warn' : ''}>{d.status}{d.error ? `: ${d.error}` : ''}</span> },
             { head: '', cell: (d) => canEdit && <span className="row">{!['processed', 'matched', 'reversed', 'duplicate'].includes(d.status) && <button className="quiet" onClick={() => openDoc(d)}>Review</button>}{['review', 'failed', 'unsupported'].includes(d.status) && !d.driveId && <button className="quiet" onClick={() => confirm(`Remove "${d.name}" from the list? Nothing recorded changes.`) && run(() => store.apply([{ c: 'documents', id: d.id, v: null }], 'Remove document'), 'Removed')}>Remove</button>}{['processed', 'matched'].includes(d.status) && <button className="quiet" onClick={() => reverse(d)}>Reverse</button>}{d.status === 'reversed' && <button className="quiet" onClick={() => openDoc(d)}>Reprocess</button>}{d.driveId && api?.session && <button className="quiet" onClick={() => run(async () => { const g = await api.call('docs.get', { docId: d.driveId }); const url = URL.createObjectURL(fromBase64(g.base64, g.name, g.mime)); Object.assign(document.createElement('a'), { href: url, download: g.name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000) })}>Original</button>}</span> }]} />
       </Card>}
+      {tab === 'History' && canEdit && !!clearable && <div className="row">
+        <button className="quiet" onClick={() => confirm('Remove all reversed imports from these lists? Your entries and the files in Drive are not touched.') && run(() => store.applyAll(clearReversedOps(store.db), 'Clear reversed imports'), 'Removed')}>Remove reversed imports ({clearable})</button>
+      </div>}
       {tab === 'History' && <Fold title="Import history"><Card>
         <Table rows={list(db, 'batches').sort((a, b) => String(b.date).localeCompare(a.date))} keyOf={(b) => b.id} empty="No statement imports yet."
           columns={[{ head: 'Imported', cell: (b) => dateText(b.date) }, { head: 'File', cell: (b) => b.fileName }, { head: 'Account', cell: (b) => db.accounts.get(b.accountId)?.name }, { head: 'Covers', cell: (b) => `${dateText(b.from)} to ${dateText(b.to)}` }, { head: 'Added', num: true, cell: (b) => `${b.added} (${b.duplicates} skipped, ${b.rejected} rejected)` },

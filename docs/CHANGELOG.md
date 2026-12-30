@@ -1,5 +1,10 @@
 # Changelog
 
+## 30 December 2026, clearing reversed imports (not yet published)
+
+- Documents → History → **Remove reversed imports**. Entries and Drive files are untouched.
+- Reversing from Import history now marks the file too, so it can be uploaded again.
+
 ## 30 December 2026, data integrity and automation (not yet published)
 
 Fixed
