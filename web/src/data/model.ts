@@ -21,6 +21,9 @@ export type Txn = Rec & {
 export const UNCAT_OUT = 'uncategorized-expense'
 export const UNCAT_IN = 'uncategorized-income'
 export const OPENING = 'opening-balances'
+/** Money moved, such as into savings kept elsewhere: neither spending, income nor saving. */
+export const TRANSFER = 'transfer'
+export const isCategory = (a?: Rec) => !!a && (a.kind === 'expense' || a.kind === 'income' || a.id === TRANSFER)
 
 const cat = (id: string, name: string, kind: 'expense' | 'income', necessity = ''): Rec => ({ id, name, kind, subtype: '', necessity, closed: false })
 export const DEFAULT_ACCOUNTS: Rec[] = [
@@ -33,6 +36,7 @@ export const DEFAULT_ACCOUNTS: Rec[] = [
   cat(UNCAT_OUT, 'Uncategorized', 'expense'),
   cat('pay', 'Pay', 'income'), cat('interest-income', 'Interest and dividends', 'income'), cat('reimbursement', 'Reimbursements', 'income'),
   cat('other-income', 'Other income', 'income'), cat(UNCAT_IN, 'Uncategorized income', 'income'),
+  { id: TRANSFER, name: 'Transfer', kind: 'equity', subtype: '', closed: false, necessity: '' },
   { id: OPENING, name: 'Opening balances', kind: 'equity', subtype: '', closed: false, necessity: '' },
 ]
 

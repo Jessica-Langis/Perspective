@@ -86,6 +86,33 @@ A **possible double charge** (same account, amount and payee within a day, in th
 **Delete duplicate** removes one after asking: it stops counting and stays crossed out
 in Money. **Not a duplicate** puts the warning away.
 
+## Payees always filed the same way
+
+Money paid to **Amazon** goes under Shopping; to **YouTube, Paramount, UFC or Meta**
+under Entertainment; to **Safeway** under Groceries. Anything worded **online
+transfer** is Transfer, in or out. This also moves earlier entries. A category you set
+by hand, or a rule of your own for the same payee, wins. If an online transfer was
+really a payment to a person, change its category.
+
+Other well-known shops are categorised too, but only when you have no rule or earlier
+habit for them, and earlier entries only if they were still Uncategorized.
+
+## Transfers
+
+Give an entry the category **Transfer** when money only moved, for example into a
+savings account you do not track here. It is not counted as spending, income or
+savings. Accept "use for similar entries" to label later imports the same way. If both
+accounts are tracked, choosing the other account instead also keeps its balance right.
+
+## Subscriptions
+
+Money → **Subscriptions** lists repeating charges that are a choice, highest yearly
+cost first; Home shows the total. Essential bills, housing, insurance and child care
+are left out. A charge needs to repeat three times to be found, or twice in the
+Subscriptions category or a year apart. Press one to see its charges. It is worked
+out from your entries, so check the list: it can miss some or include a regular
+purchase that is not a subscription.
+
 ## Updating balances
 
 Home → Net worth → **Update balances**, or Money → Accounts. Fill in what you

@@ -1,4 +1,5 @@
-import { COLLECTIONS, DEFAULT_ACCOUNTS, emptyDB, type Collection, type DB, type Op, type Rec, uid } from './model.ts'
+import { fixedOps } from '../logic/rules.ts'
+import { COLLECTIONS, DEFAULT_ACCOUNTS, emptyDB, TRANSFER, type Collection, type DB, type Op, type Rec, uid } from './model.ts'
 import type { Api } from './google.ts'
 import { engine } from '../engine.ts'
 
@@ -89,6 +90,10 @@ export function createStore(backend: Backend) {
     await queue(async () => { adopt(await backend.load()) })
     // A new household starts with the standard categories.
     if (!db.accounts.size) await apply(DEFAULT_ACCOUNTS.map((a) => ({ c: 'accounts' as const, id: a.id, v: a })), '')
+    // Households set up before "Transfer" existed gain it. Someone who may only read goes without.
+    else if (!db.accounts.has(TRANSFER)) await apply(DEFAULT_ACCOUNTS.filter((a) => a.id === TRANSFER).map((a) => ({ c: 'accounts' as const, id: a.id, v: a })), '', false).catch(() => {})
+    const moved = fixedOps(db)
+    for (let i = 0; i < moved.length; i += 100) await apply(moved.slice(i, i + 100), '', false).catch(() => {})
   }
 
   /** Validates, saves, then shows. A failed save leaves what was there. */

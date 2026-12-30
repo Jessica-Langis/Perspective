@@ -1,6 +1,21 @@
 # Changelog
 
-## 30 December 2026, duplicate entries (not yet published)
+## 30 December 2026, transfer category (not yet published)
+
+- Amazon is filed under Shopping; YouTube, Paramount and UFC under Entertainment,
+  including earlier entries that were not set by hand. Meta is Entertainment, Safeway
+  Groceries, and online transfers are Transfer.
+- Other well-known merchants are categorised when nothing else says where they go.
+
+- **Transfer** category for money moved, such as into savings: it counts as neither
+  spending, income nor savings.
+
+## 30 December 2026, subscriptions (not yet published)
+
+- Money → Subscriptions lists repeating charges that are a choice, what they cost a
+  month and a year, price rises and new ones. Home shows the total.
+
+## 30 December 2026, duplicate entries
 
 - A possible double charge shows both entries line for line under Details, with
   **Delete duplicate** (asks first, keeps the bank's copy, Undo restores) and

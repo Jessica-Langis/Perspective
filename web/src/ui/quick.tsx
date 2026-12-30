@@ -37,7 +37,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
         <label><span>{q.direction === 'out' ? 'Paid to' : 'Received from'}</span><input list="payees" value={q.payee} onChange={set('payee')} />
           <datalist id="payees">{payees(db).map((p) => <option key={p} value={p} />)}</datalist></label>
         <label><span>Money</span><select value={q.direction} onChange={(e) => setQ({ ...q, direction: e.target.value, categoryId: '' })}><option value="out">Out</option><option value="in">In</option></select></label>
-        <label><span>Category</span><select value={q.categoryId || found.categoryId} onChange={set('categoryId')}>{pick([q.direction === 'out' ? 'expense' : 'income'])}</select>
+        <label><span>Category</span><select value={q.categoryId || found.categoryId} onChange={set('categoryId')}>{pick([q.direction === 'out' ? 'expense' : 'income'])}<option value="transfer">Transfer</option></select>
           {q.payee.trim() && !q.categoryId && <small>{found.why}</small>}</label>
         <label><span>Account</span><select value={q.accountId || found.accountId} onChange={set('accountId')}>{pick(['asset', 'liability'])}</select></label>
         <label><span>Date</span><input type="date" required value={q.date} onChange={set('date')} /></label>

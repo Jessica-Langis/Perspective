@@ -8,6 +8,7 @@ import { categorySide, moneySide, merchantKey } from './rules.ts'
 import { zeroChecks } from './entry.ts'
 import { differences } from './balances.ts'
 import { facts } from './analytics.ts'
+import { subscriptions, summary } from './subscriptions.ts'
 import { habitual, ledger, period, type Ledger, type Period, type Row, type Side } from './spending.ts'
 import { spendingFindings } from './findings.ts'
 
@@ -35,6 +36,7 @@ export function perMonth(i: Insight) {
   return span === 'month' ? n : Math.round(n / 12)
 }
 
+const SUBS = 'money?tab=Subscriptions'
 const BASE = { act: 400, watch: 250, idea: 150, good: 120, data: 100 }
 const DOMAIN = { stability: 30, spending: 20, tax: 18, debt: 16, savings: 14, wealth: 6, data: 0 }
 
@@ -87,11 +89,15 @@ export function buildInsights(db: DB, a: any, today: string, l: Ledger = ledger(
       action: 'Check the plan or cancel if you no longer use it.', impact: (last - before) * (r.cadence === 'yearly' ? 1 : 12), basis: 'a year, at the new price', evidence: [['Last charged', r.lastDate]], txnIds: r.rows.map((x: any) => x.txnId) })
   }
 
+  const subs = summary(subscriptions(db, today))
+  if (subs.live.length) add({ id: 'subs-total', level: 'idea', category: 'opportunity', domain: 'spending',
+    title: `${subs.live.length} subscription${subs.live.length === 1 ? '' : 's'}: ${money(subs.monthly)} a month`, why: `${money(subs.yearly)} a year. The largest: ${subs.live.slice(0, 3).map((x) => x.name).join(', ')}.`, impact: subs.yearly, basis: 'a year', evidence: [], go: SUBS })
+
   const recent = (list(db, 'txns') as Txn[]).filter((t) => !t.voided && t.date >= addDays(today, -60)).sort((x, y) => x.date.localeCompare(y.date))
   const seen = new Map<string, Txn>()
   for (const t of recent) {
     const side = moneySide(db, t)
-    if (!side || side.amount >= 0 || !categorySide(db, t)) continue
+    if (!side || side.amount >= 0 || !categorySide(db, t) || categorySide(db, t)!.accountId === 'transfer') continue
     const key = `${side.accountId}|${side.amount}|${merchantKey(t.description)}`
     const other = seen.get(key)
     if (other && dayGap(other.date, t.date) <= 1) add({ id: `dup-${t.id}`, level: 'act', title: `Possible double charge: ${t.description}`, why: `The same amount appears on ${other.date} and ${t.date}.`,

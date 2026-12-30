@@ -1,12 +1,37 @@
 // Household rules learned from corrections. Deterministic: a rule applies when
 // every condition holds; the highest priority, then most specific, wins.
-import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
+import { isCategory, list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Rec, type Txn } from '../data/model.ts'
 
 export type Rule = Rec & {
   contains: string; accountId?: string; min?: number | null; max?: number | null
   categoryId?: string; merchant?: string; projectId?: string; priority: number; enabled: boolean; except?: string[]
-  source: 'learned' | 'manual'; uses?: number
+  source: 'learned' | 'manual' | 'fixed'; uses?: number
+  /** For the fixed payees, whose bank wording runs words together. */
+  pattern?: RegExp
+  /** Fixed payees that apply to money in as well. */
+  bothWays?: boolean
 }
+
+/** Payees the household always files the same way. Its own rules still come first. */
+const FIXED: Rule[] = ([['online transfer', /\bonline (banking )?(transfer|xfer)/, 'transfer'], ['amazon', /\b(amazon|amzn)/, 'shopping'],
+  ['youtube', /youtube/, 'entertainment'], ['paramount', /paramount/, 'entertainment'], ['ufc', /\bufc/, 'entertainment'],
+  ['meta', /\b(meta|facebk)\b/, 'entertainment'], ['safeway', /\bsafeway/, 'groceries']] as const)
+  .map(([contains, pattern, categoryId]) => ({ id: `fixed-${contains}`, contains: '', pattern, categoryId, priority: 0, enabled: true, source: 'fixed', bothWays: categoryId === 'transfer' }))
+
+/** Well-known merchants: a first guess when the household has nothing of its own to go on. */
+const KNOWN: [RegExp, string][] = [
+  [/uber ?\*? ?eats|doordash|grubhub|starbucks|dunkin|mcdonald|chipotle|taco bell|chick-?fil-?a|subway|domino'?s|pizza/, 'dining'],
+  [/trader joe|whole foods|wholefds|kroger|aldi\b|publix|wegmans|h-e-b|sprouts|costco|grocery/, 'groceries'],
+  [/\b(shell|chevron|exxon|mobil|arco)\b|\buber\b|\blyft\b|parking|\btoll\b/, 'transport'],
+  [/\btarget\b|wal-?mart|best ?buy|\bebay\b|\betsy\b/, 'shopping'],
+  [/home depot|lowe'?s/, 'home'],
+  [/netflix|hulu|disney ?(\+|plus)|spotify|steam(games)?\b|playstation|xbox|nintendo|\bamc\b|cinema/, 'entertainment'],
+  [/\bcvs\b|walgreens|pharmacy|dental/, 'health'],
+  [/comcast|xfinity|verizon|t-?mobile|at&t|spectrum|pg&e|water (dept|utility)|electric/, 'utilities'],
+  [/geico|state farm|progressive|allstate/, 'insurance'],
+  [/airlines?\b|airbnb|marriott|hilton|expedia/, 'travel'],
+]
+const KNOWN_WHY = 'A well-known merchant'
 
 /** The words of a description that identify the payee. */
 export function merchantKey(description: string) {
@@ -17,12 +42,14 @@ export function merchantKey(description: string) {
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim()
 
 export const moneySide = (db: DB, t: Txn) => t.postings.find((p) => ['asset', 'liability'].includes(db.accounts.get(p.accountId)?.kind))
-export const categorySide = (db: DB, t: Txn) => t.postings.find((p) => ['expense', 'income'].includes(db.accounts.get(p.accountId)?.kind))
+export const categorySide = (db: DB, t: Txn) => t.postings.find((p) => isCategory(db.accounts.get(p.accountId)))
 
 export function matches(db: DB, r: Rule, t: Txn) {
   if (!r.enabled || r.except?.includes(t.id)) return false
   if (r.contains && !` ${norm(t.description)} `.includes(norm(r.contains))) return false
   const side = moneySide(db, t)
+  // Money out only: pay or a refund from the same name is left as it is.
+  if (r.pattern && (!r.pattern.test(t.description.toLowerCase()) || !(side && (r.bothWays || side.amount < 0)))) return false
   if (r.accountId && side?.accountId !== r.accountId) return false
   const size = Math.abs(side?.amount ?? 0)
   if (r.min != null && size < r.min) return false
@@ -32,7 +59,23 @@ export function matches(db: DB, r: Rule, t: Txn) {
 
 const weight = (r: Rule) => r.priority * 1000 + (r.accountId ? 100 : 0) + (r.min != null || r.max != null ? 50 : 0) + norm(r.contains).length
 export const ranked = (db: DB) => (list(db, 'rules') as Rule[]).sort((a, b) => weight(b) - weight(a) || a.id.localeCompare(b.id))
-export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t))
+export const ruleFor = (db: DB, t: Txn) => ranked(db).find((r) => matches(db, r, t)) ?? FIXED.find((r) => matches(db, r, t))
+
+/** Entries already recorded that a fixed payee files elsewhere, and uncategorised ones at a
+ * well-known merchant. Hand-set and Transfer entries stay. */
+export function fixedOps(db: DB): Op[] {
+  return (list(db, 'txns') as Txn[]).flatMap((t) => {
+    const now = categorySide(db, t)?.accountId
+    if (t.voided || now === 'transfer') return []
+    let r = ruleFor(db, t)
+    if (!r && now === UNCAT_OUT) {
+      const s = suggest(db, t)
+      if (s.why === KNOWN_WHY) r = { id: 'known', contains: '', categoryId: s.categoryId, priority: 0, enabled: true, source: 'fixed' }
+    }
+    const next = r?.source === 'fixed' && db.accounts.has(r.categoryId!) ? applyRule(db, r, t) : null
+    return next ? [{ c: 'txns' as const, id: t.id, v: next }] : []
+  })
+}
 
 /** The transaction as the rule would make it, or null if nothing would change. A hand correction is never overwritten. */
 export function applyRule(db: DB, r: Rule, t: Txn): Txn | null {
@@ -81,5 +124,7 @@ export function suggest(db: DB, t: Txn): { categoryId: string; why: string; rule
     const best = [...seen].sort((a, b) => b[1] - a[1])[0]
     if (best && total >= 2 && best[1] / total >= 0.8) return { categoryId: best[0], why: `${best[1]} of ${total} earlier "${key}" entries` }
   }
+  const known = amount < 0 ? KNOWN.find(([re]) => re.test(t.description.toLowerCase())) : undefined
+  if (known) return { categoryId: known[1], why: KNOWN_WHY }
   return { categoryId: amount < 0 ? UNCAT_OUT : UNCAT_IN, why: 'Not recognised yet' }
 }
