@@ -45,8 +45,8 @@ spending and the loan never fell.
   minimum (near the due day) or the statement balance. A rule the owner made wins, and
   the import preview can say it is not a debt payment.
 - Loan: interest is **estimated** as balance × annual rate ÷ 12, then escrow from the
-  debt's terms; the rest reduces the loan. Interest and escrow are spending, principal
-  is not, so category totals are lower than when the whole payment was filed there.
+  debt's terms; the rest reduces the loan. The whole payment counts as spending, under
+  what the loan is for.
   Card: the whole payment reduces the card.
 - A payment dated on or before the entered balance moves that balance back, so it is
   not taken off twice.
@@ -207,15 +207,14 @@ stored as dated values, as before.
 ## Spending intelligence (29 December 2026)
 
 - **Consumption spending:** spending entries less reimbursements. Transfers, card
-  payments, loan principal and savings are not spending; loan interest is.
-- **Retained income:** income less consumption spending. It includes money then used
-  for principal or savings.
+  payments and savings are not spending. Loan payments are, principal included.
+- **Retained income:** income less spending. It includes money then used for savings.
 - **Ordinary spending:** consumption less planned irregular and unexpected.
 - **Regular (primary) income:** only deposits identified as such: set on the entry,
   a job's name in the description, or an earlier answer for the same payer. Others
   are counted in income as not yet identified.
 - **Coverage, three measures:** ordinary (actual regular income against ordinary
-  spending plus loan principal, up to three complete months); every obligation
+  spending, loan payments included, up to three complete months); every obligation
   (the engine's planned "left from regular pay", with planned costs and tax funding);
   goals too (that, less goals' monthly amounts and planned investing). A tax reserve
   shortfall is stated beside them.
@@ -226,8 +225,8 @@ stored as dated values, as before.
 - **Type of spending,** first match wins: no category → unclassified; tag
   `unexpected` or `emergency` → unexpected; in a project, tagged `planned`, or
   matching a planned cost (within 25% and 45 days) → planned irregular; a scheduled
-  bill → essential if variable, recurring if a choice, otherwise fixed; housing,
-  insurance and interest → fixed; subscriptions → recurring; otherwise by the
+  bill → essential if variable, recurring if a choice, otherwise fixed; a loan
+  payment → fixed; a repeating Home payment → fixed; subscriptions → recurring; otherwise by the
   category's necessity.
 - **Complete month:** over; records start by the 7th; no watched checking or card
   account is missing for the month, or stops before the 20th when it usually runs

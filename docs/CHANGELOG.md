@@ -1,5 +1,24 @@
 # Changelog
 
+## 30 December 2026, subscriptions added by hand (not yet published)
+
+- Money → Subscriptions → **Added by you**, for ones the bank line hides.
+
+## 30 December 2026, consumer debt on Home (not yet published)
+
+- Home's debt figure leaves out the mortgage and vehicle loans; Wealth still shows them.
+
+## 30 December 2026, fuller auto-sort (not yet published)
+
+- Many more merchants; store numbers stuck to a name no longer hide it; a payee seen
+  in another town follows the same category. Warns when a card looks sign-reversed.
+
+## 30 December 2026, simpler categories (not yet published)
+
+- Eleven spending categories and one Income category; moved entries keep their old
+  category as a tag. Money received that nothing claims is Income.
+- Whole loan payments count as spending, under what the loan is for.
+
 ## 30 December 2026, bottom bar colour (not yet published)
 
 - The installed app's fixed bar colour is a neutral charcoal instead of green.

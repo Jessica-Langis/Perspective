@@ -1,7 +1,7 @@
 // Repeating charges that are a choice and what they cost, read from recorded
 // entries only.
 import { dayGap } from '../data/format.ts'
-import type { DB } from '../data/model.ts'
+import { setting, type DB, type Op } from '../data/model.ts'
 import { facts } from './analytics.ts'
 import { merchantKey } from './rules.ts'
 
@@ -17,7 +17,7 @@ export type Subscription = {
   isNew: boolean; stopped: boolean
 }
 
-const NOT_CHOICES = new Set(['housing', 'insurance', 'interest', 'taxes', 'children'])
+const NOT_CHOICES = new Set(['housing', 'taxes', 'children', 'student-loans', 'transport'])
 
 type Charge = { txnId: string; date: string; amount: number }
 function cadenceOf(charges: Charge[], certain: boolean): (typeof CADENCES)[number] | null {
@@ -82,11 +82,35 @@ export function subscriptions(db: DB, today: string): Subscription[] {
   return out.sort((a, b) => b.yearly - a.yearly || a.name.localeCompare(b.name))
 }
 
+/** One the household wrote down, because the bank line hides it (billed through Amazon, say).
+ * It is listed and totalled here only, never added to spending. */
+export type Listed = { id: string; name: string; amount: number; cadence: Cadence; via?: string }
+const KEY = 'listed-subscriptions'
+const YEAR = Object.fromEntries(CADENCES.map(([name, , , n]) => [name, n])) as Record<Cadence, number>
+
+export const listed = (db: DB) => setting<Listed[]>(db, KEY, [])
+export const listedYearly = (x: Listed) => x.amount * YEAR[x.cadence]
+
+/** Adds or changes one; with `remove`, takes it off the list. */
+export function listOps(db: DB, item: Listed, remove = false): Op[] {
+  if (!remove && !item.name.trim()) throw new Error('Give it a name.')
+  if (!remove && !(item.amount > 0)) throw new Error('Enter what it costs.')
+  const rest = listed(db).filter((x) => x.id !== item.id)
+  const value = remove ? rest : [...rest, { ...item, name: item.name.trim() }]
+  return [{ c: 'settings', id: KEY, v: { ...db.settings.get(KEY), id: KEY, value } }]
+}
+
 /** Being paid for now: repeating and not stopped. */
 export const running = (s: Subscription) => !!s.cadence && !s.stopped
 
-export function summary(all: Subscription[]) {
+/** A listed one that the bank entries already show, by name and price, is counted once. */
+export const seen = (x: Listed, live: Subscription[]) => live.some((s) => s.amount === x.amount && s.name.toLowerCase().includes(x.name.toLowerCase()))
+
+export function summary(all: Subscription[], mine: Listed[] = []) {
   const live = all.filter(running)
-  const yearly = live.reduce((n, s) => n + s.yearly, 0)
-  return { live, yearly, monthly: Math.round(yearly / 12) }
+  const added = mine.filter((x) => !seen(x, live))
+  const yearly = live.reduce((n, s) => n + s.yearly, 0) + added.reduce((n, x) => n + listedYearly(x), 0)
+  const names = [...live.map((s) => ({ name: s.name, yearly: s.yearly })), ...added.map((x) => ({ name: x.name, yearly: listedYearly(x) }))]
+    .sort((a, b) => b.yearly - a.yearly).map((x) => x.name)
+  return { live, yearly, monthly: Math.round(yearly / 12), count: names.length, names }
 }

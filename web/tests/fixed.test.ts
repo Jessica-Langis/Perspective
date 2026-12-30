@@ -14,16 +14,16 @@ function house() {
 describe('payees always filed the same way', () => {
   it('recognises bank wording for money out only', () => {
     const { db, txn } = house()
-    for (const [wording, category] of [['AMZN Mktp US*2X4', 'shopping'], ['Amazon.com*AB12', 'shopping'], ['GOOGLE *YouTubePremium', 'entertainment'], ['Paramount+ 888', 'entertainment'], ['UFC FIGHT PASS', 'entertainment']])
+    for (const [wording, category] of [['AMZN Mktp US*2X4', 'shopping'], ['Amazon.com*AB12', 'shopping'], ['GOOGLE *YouTubePremium', 'shopping'], ['Paramount+ 888', 'shopping'], ['UFC FIGHT PASS', 'shopping']])
       expect(suggest(db, txn('x', wording)).categoryId, wording).toBe(category)
-    expect(suggest(db, txn('x', 'Amazon payroll', 250_000)).categoryId).toBe('uncategorized-income')
+    expect(suggest(db, txn('x', 'Amazon payroll', 250_000)).categoryId).toBe('pay')
   })
 
   it('files online transfers either way, and guesses well-known merchants only as a last resort', () => {
     const { db, txn } = house()
     expect(suggest(db, txn('x', 'Online Transfer to SAV 1234')).categoryId).toBe('transfer')
     expect(suggest(db, txn('x', 'ONLINE TRANSFER FROM SAV', 5000, 'uncategorized-income')).categoryId).toBe('transfer')
-    for (const [wording, category] of [['META PLATFORMS', 'entertainment'], ['SAFEWAY #1234', 'groceries'], ['STARBUCKS 99', 'dining'], ['UBER *EATS', 'dining'], ['UBER TRIP', 'transport']])
+    for (const [wording, category] of [['META PLATFORMS', 'shopping'], ['SAFEWAY #1234', 'groceries'], ['STARBUCKS 99', 'dining'], ['UBER *EATS', 'dining'], ['UBER TRIP', 'transport']])
       expect(suggest(db, txn('x', wording)).categoryId, wording).toBe(category)
     expect(suggest(db, txn('x', 'Metals supply')).categoryId).toBe('uncategorized-expense')
     for (const i of ['1', '2']) db.txns.set(i, txn(i, 'Starbucks', -500, 'health'))

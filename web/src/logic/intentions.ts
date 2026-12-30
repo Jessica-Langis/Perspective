@@ -35,7 +35,7 @@ export function progress(l: Ledger, i: Intention): Progress {
     if (i.kind === 'recurring') return pick(l, month).filter((r) => r.cls === 'recurring').reduce((n, r) => n + r.amount, 0)
     const t = l.totals(month)
     if (i.kind === 'retain') return t.income > 0 ? Math.round(((t.income - t.spending) * 10000) / t.income) : null
-    const outgo = t.ordinary + t.principal
+    const outgo = t.ordinary
     return outgo > 0 ? Math.round((t.primary * 10000) / outgo) : null
   }
   const show = (v: number) => (lower ? money(v) : pct(v))

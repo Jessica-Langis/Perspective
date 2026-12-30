@@ -84,7 +84,7 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
     // The n-th repeat of a row is a duplicate only if n copies are already recorded.
     const duplicate = p.externalId ? ids.has(`${accountId}|${p.externalId}`) : (existing.get(p.fingerprint) ?? 0) > p.occurrence
     const draft: Txn = { id: uid(), date: p.date, description: p.description, memo: p.memo, print: p.fingerprint, externalId: p.externalId,
-      postings: [{ accountId, amount: p.amount }, { accountId: p.amount < 0 ? 'uncategorized-expense' : 'uncategorized-income', amount: -p.amount }] }
+      postings: [{ accountId, amount: p.amount }, { accountId: p.amount < 0 ? 'uncategorized-expense' : 'pay', amount: -p.amount }] }
     if (duplicate) return { line: r.line, status: 'duplicate', txn: draft }
     const entry = asNew.has(r.line) ? undefined : typedIn(db, accountId, p.amount, p.date, used)
     if (entry) { used.add(entry.id); return { line: r.line, status: 'entered', txn: draft, matchId: entry.id, why: `Already entered as "${entry.description}" on ${entry.date}` } }

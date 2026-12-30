@@ -193,20 +193,20 @@ function Progress({ l }: { l: Ledger }) {
   return (
     <Card title="Progress" className="progress" aside={<><button className="quiet" onClick={() => go('plan')}>Plan</button><button className="quiet" onClick={() => go('wealth')}>Wealth</button></>}>
       <Intentions l={l} />
-      <Fold title="Goals, debt and outlook (from today)">
+      <Fold title="Goals and outlook (from today)">
       <div className="columns">
         <div>
-          <h3>Goals and debt</h3>
+          <h3>Goals</h3>
           {a.plan.backing.filter((b: any) => b.deficit > 0).map((b: any) => <p key={b.account} className="error">{b.account} holds {money(b.balance)} but {money(b.claimed)} is promised from it.</p>)}
           {goals.length ? <Bars items={goals.map((g: any) => ({ key: g.name, value: g.allocated, mark: g.target }))} format={(v) => money(v)} /> : <p className="muted">No savings goals yet. <button className="quiet" onClick={() => go('plan?tab=Goals and debt')}>Add one</button></p>}
           {!!dates.length && <ul className="lines">{dates.slice(0, 4).map(([name, date]) => <li key={name}><span>{name}</span><b>{dateText(date)}</b></li>)}</ul>}
         </div>
         <div>
           <h3>Looking ahead</h3>
-          {!sure && <p className="muted">Set what you usually spend, or import two months, to project savings and debt.</p>}
+          {!sure && <p className="muted">Set what you usually spend, or import two months, to project savings.</p>}
           {sure && !!horizons.length && <><table className="compare">
-            <thead><tr><th>In</th><th className="num">Savings</th><th className="num">Debt</th></tr></thead>
-            <tbody>{horizons.map((h: any) => <tr key={h.months}><th>{h.months} mo</th><td className="num">{money(h.savings)}</td><td className="num">{money(h.debt)}</td></tr>)}</tbody>
+            <thead><tr><th>In</th><th className="num">Savings</th></tr></thead>
+            <tbody>{horizons.map((h: any) => <tr key={h.months}><th>{h.months} mo</th><td className="num">{money(h.savings)}</td></tr>)}</tbody>
           </table><p className="muted">Projected on the current plan and your assumptions.</p></>}
           {sure && !horizons.length && <p className="muted">Add pay and usual spending to project ahead.</p>}
           <ul className="lines">

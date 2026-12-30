@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ACCOUNTS, emptyDB, type DB } from '../src/data/model.ts'
-import { subscriptions, summary } from '../src/logic/subscriptions.ts'
+import { listed, listOps, subscriptions, summary } from '../src/logic/subscriptions.ts'
 
 const TODAY = '2026-12-20'
 function house() {
@@ -46,5 +46,18 @@ describe('subscriptions', () => {
     for (const m of ['03', '04', '05']) h.charge(`2026-${m}-02`, 'Old Magazine', 800)
     expect(summary(subscriptions(h.db, TODAY))).toMatchObject({ yearly: 30_000, monthly: 2500 })
     expect(h.find('old')).toMatchObject([{ stopped: true }])
+  })
+
+  it('totals the ones added by hand, once, and never touches spending', () => {
+    const h = house(); h.monthly('Netflix', [1500, 1500, 1500])
+    const put = (ops: any[]) => ops.forEach((o) => h.db.settings.set(o.id, o.v))
+    put(listOps(h.db, { id: 'a', name: 'Audio books', amount: 1000, cadence: 'monthly', via: 'Amazon' }))
+    put(listOps(h.db, { id: 'b', name: 'Netflix', amount: 1500, cadence: 'monthly' }))
+    put(listOps(h.db, { id: 'c', name: 'Photo plan', amount: 1200, cadence: 'yearly' }))
+    const txns = h.db.txns.size
+    expect(summary(subscriptions(h.db, TODAY), listed(h.db))).toMatchObject({ yearly: 31_200, count: 3 })
+    put(listOps(h.db, listed(h.db)[0], true))
+    expect([listed(h.db).length, h.db.txns.size]).toEqual([2, txns])
+    expect(() => listOps(h.db, { id: 'd', name: ' ', amount: 100, cadence: 'monthly' })).toThrow()
   })
 })

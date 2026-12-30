@@ -1,3 +1,4 @@
+import { loanPayment } from './loans.ts'
 // What the household spends, how complete the records behind it are, and what
 // changed. Every figure is worked out from recorded entries; nothing is filled in.
 import { addDays, addMonths, dateText, dayGap, monthName } from '../data/format.ts'
@@ -30,7 +31,7 @@ export type Totals = {
   reimbursed: number
   /** Spending without planned irregular and unexpected costs. */
   ordinary: number
-  /** Loan principal paid: required, but not consumption. */
+  /** Loan principal paid. Already inside spending, shown apart for the record. */
   principal: number
   /** Moved into savings, retirement or investment accounts, less what was moved back. */
   saved: number
@@ -39,7 +40,7 @@ export type Totals = {
 
 export type Ledger = ReturnType<typeof ledger>
 
-const fixedCategories = new Set(['housing', 'insurance', 'interest'])
+const fixedCategories = new Set(['housing'])
 const SAVING = ['savings', 'retirement', 'investment']
 
 /** A planned cost this entry looks like: same category, near its date and size. */
@@ -82,10 +83,9 @@ export function ledger(db: DB, a: any, today: string) {
     const key = merchantKey(t.description)
     const bill = bills.find((b) => (b.key && b.key === key) || (b.categoryId === f.categoryId && Math.abs(f.amount - b.amount) <= b.amount / 10))
     if (bill) return bill.variable ? 'essential' : f.necessity === 'discretionary' ? 'recurring' : 'fixed'
-    // Interest inside a loan payment is as fixed as the payment.
-    if (f.categoryId === 'taxes' && t.postings.some((p) => db.accounts.get(p.accountId)?.subtype === 'loan')) return 'fixed'
-    // Housing also holds furniture and repairs, which are only fixed when they repeat.
-    if (fixedCategories.has(f.categoryId) && (f.categoryId !== 'housing' || planned.has(key))) return 'fixed'
+    if (loanPayment(db, t)) return 'fixed'
+    // Home also holds furniture and repairs, which are only fixed when they repeat.
+    if (fixedCategories.has(f.categoryId) && planned.has(key)) return 'fixed'
     if (f.categoryId === 'subscriptions' || (f.necessity === 'discretionary' && planned.has(key))) return 'recurring'
     return f.necessity === 'essential' ? 'essential' : f.necessity === 'discretionary' ? 'lifestyle' : 'unclassified'
   }
@@ -354,7 +354,7 @@ export function coverageByPrimary(l: Ledger, end = l.current) {
   if (!months.length) return null
   const t = months.map((m) => l.totals(m))
   const primary = average(t.map((x) => x.primary))
-  const outgo = average(t.map((x) => x.ordinary + x.principal))
+  const outgo = average(t.map((x) => x.ordinary))
   const supplemental = average(t.map((x) => x.supplemental))
   const unconfirmed = average(t.map((x) => x.unconfirmed))
   if (primary <= 0 || outgo <= 0) return null
@@ -418,9 +418,12 @@ export function retainedMoves(l: Ledger, ranges: Range[]) {
   for (const t of list(l.db, 'txns') as Txn[]) {
     // Opening balances and entries marked Transfer are outside income, spending and retained alike.
     if (t.voided || t.date > l.today || !inRanges(t.date, ranges) || t.postings.some((p) => p.accountId === 'opening-balances' || p.accountId === 'transfer')) continue
+    const loan = loanPayment(l.db, t)
     for (const p of t.postings) {
       const acct = l.db.accounts.get(p.accountId)
       if (!acct || (acct.kind !== 'asset' && acct.kind !== 'liability')) continue
+      // Principal is already counted as spending.
+      if (loan && acct.subtype === 'loan' && p.amount > 0) continue
       const group = ['checking', 'cash'].includes(acct.subtype) ? 'cash' : SAVING.includes(acct.subtype) ? acct.subtype : acct.subtype === 'loan' ? 'loan' : acct.subtype === 'creditCard' ? 'card' : 'other'
       by.set(group, (by.get(group) ?? 0) + p.amount)
       // Shown as support: entries that moved money without being income or spending.

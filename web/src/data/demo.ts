@@ -32,7 +32,7 @@ export function demoOps(today: string): Op[] {
   const shops: [string, string, number, number, number][] = [
     ['Green Valley Market', 'groceries', 6200, 14800, 6], ['Corner Cafe', 'dining', 900, 3400, 5], ['Harbor Grill', 'dining', 4200, 9800, 2],
     ['Fuel Stop 114', 'transport', 3800, 6200, 3], ['Maple Hardware', 'housing', 1800, 16500, 1], ['Riverside Pharmacy', 'health', 1200, 5200, 2],
-    ['Northside Outfitters', 'shopping', 2500, 11800, 2], ['Cinema Nine', 'entertainment', 2200, 4800, 1],
+    ['Northside Outfitters', 'shopping', 2500, 11800, 2], ['Cinema Nine', 'shopping', 2200, 4800, 1],
   ]
   for (let i = -8; i <= 0; i++) {
     const m = addMonths(month, i)
@@ -43,11 +43,11 @@ export function demoOps(today: string): Op[] {
       txn(d(day + 3), 'Payroll Bayside Clinic weekend', 'chk', 112000, 'pay', { incomeClass: 'supplemental' })
     }
     txn(d(1), 'Mortgage payment', 'chk', -218000, 'housing')
-    txn(d(8), 'City Power and Water', 'chk', -(17500 + Math.round(rand() * 9000)), 'utilities')
-    txn(d(9), 'Fiber Internet', 'visa', -7999, 'utilities')
+    txn(d(8), 'City Power and Water', 'chk', -(17500 + Math.round(rand() * 9000)), 'housing')
+    txn(d(9), 'Fiber Internet', 'visa', -7999, 'housing')
     txn(d(11), 'StreamBox', 'visa', i > -2 ? -1899 : -1599, 'subscriptions')
     txn(d(12), 'Family Fitness', 'visa', -6400, 'subscriptions')
-    txn(d(14), 'Shield Auto Insurance', 'chk', -14200, 'insurance')
+    txn(d(14), 'Shield Auto Insurance', 'chk', -14200, 'transport')
     txn(d(16), 'Little Oaks Child Care', 'chk', -118000, 'children')
     txn(d(20), 'Car loan payment', 'chk', -42500, 'transport')
     for (const [name, cat, low, high, times] of shops)
@@ -83,19 +83,19 @@ export function demoOps(today: string): Op[] {
   put('taxItems', { id: 'tax1', label: 'Balance due with the return', dueDate: `${year}-04-15`, amount: 320000, paid: 0 })
 
   const target = (c: string, amount: number) => put('targets', { id: `${c}|`, categoryId: c, fromMonth: '', amount, strict: false, carryover: false })
-  ;[['groceries', 90000], ['dining', 35000], ['transport', 65000], ['shopping', 25000], ['entertainment', 10000], ['subscriptions', 9000], ['utilities', 34000], ['health', 15000]].forEach(([c, a]) => target(c as string, a as number))
+  ;[['groceries', 90000], ['dining', 35000], ['transport', 65000], ['shopping', 35000], ['subscriptions', 9000], ['housing', 260000], ['health', 15000]].forEach(([c, a]) => target(c as string, a as number))
   set('budgetSettings', { startMonth: start, floor: 150000, otherReserved: 0, ceiling: null })
 
   const next = addMonths(month, 1)
   const bill = (id: string, name: string, amount: number, day: number, categoryId: string, extra: object = {}) =>
     put('schedules', { id, name, kind: 'bill', every: 'month', amount, firstDate: `${next}-${String(day).padStart(2, '0')}`, categoryId, accountId: 'chk', confirmed: true, variable: false, bills: [], ...extra })
   bill('mort', 'Mortgage', 218000, 1, 'housing', { kind: 'payment', liabilityId: 'mtg' })
-  bill('power', 'City Power and Water', 21000, 8, 'utilities', { variable: true, highAmount: 28000 })
+  bill('power', 'City Power and Water', 21000, 8, 'housing', { variable: true, highAmount: 28000 })
   bill('care', 'Little Oaks Child Care', 118000, 16, 'children')
   bill('auto', 'Shield Auto Insurance', 14200, 14, 'insurance')
   bill('carpay', 'Car loan', 42500, 20, 'transport', { kind: 'payment', liabilityId: 'car' })
   put('planned', { id: 'proptax', label: 'Property tax', categoryId: 'taxes', amount: 290000, dueDate: `${year}-04-30`, yearly: true })
-  put('planned', { id: 'trip', label: 'Family trip', categoryId: 'entertainment', amount: 320000, dueDate: `${addMonths(month, 7)}-01`, yearly: false })
+  put('planned', { id: 'trip', label: 'Family trip', categoryId: 'shopping', amount: 320000, dueDate: `${addMonths(month, 7)}-01`, yearly: false })
 
   put('debtTerms', { id: 'visa', accountId: 'visa', aprBp: 2399, minimum: 9000, dueDay: 26, payInFull: false })
   put('debtTerms', { id: 'car', accountId: 'car', aprBp: 649, minimum: 42500, dueDay: 20 })
