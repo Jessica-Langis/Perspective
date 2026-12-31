@@ -17,7 +17,7 @@ import { progress } from '../src/logic/intentions.ts'
 import { irregular, moved } from '../src/logic/reviewsteps.ts'
 import { clearReversedOps, importOps, imports, reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
 import { autoCategory, autoSortOps, sortGroups } from '../src/logic/sort.ts'
-import { ruleOps } from '../src/logic/debtpay.ts'
+import { ruleOps, sameEntries, sameRule } from '../src/logic/debtpay.ts'
 import { markOps, subscriptions, summary } from '../src/logic/subscriptions.ts'
 
 beforeAll(() => loadEngine(readFileSync(new URL('../public/engine.wasm', import.meta.url))))
@@ -288,5 +288,22 @@ describe('recurring loan payments worded as withdrawals', () => {
     h.txn('WITHDRAWAL', 'chk', -4000, 'dining', { locked: true }); h.txn('WITHDRAWAL', 'chk', -5000, 'dining', { locked: true })
     expect(autoCategory(h.db, h.draft('WITHDRAWAL', -100))).toBe('')
     expect(sortGroups(h.db)).toEqual([])
+  })
+})
+
+describe('every entry with this exact amount and wording', () => {
+  it('takes hand-set ones too, leaves other loans and amounts, and files later ones', () => {
+    const h = house()
+    const w = (loan: string, cents: number, to = 'uncategorized-expense', more: object = {}) => h.txn('WITHDRAWAL', 'chk', -cents, to, { memo: `To SAMPLE PERSON XXXXXX0000 Loan ${loan}`, ...more })
+    h.db.accounts.set('rv', { id: 'rv', name: 'RV', kind: 'liability', subtype: 'loan', closed: false } as any)
+    const first = w('04', 67_247), hand = w('04', 67_247, 'dining', { locked: true }), plain = w('04', 67_247)
+    w('01', 67_247); w('04', 5_000)
+    expect(sameEntries(h.db, first as Txn).map((t) => t.id).sort()).toEqual([hand.id, plain.id].sort())
+    h.db.rules.set('r', sameRule(h.db, first as Txn, 'rv') as any)
+    const later = h.draft('WITHDRAWAL', -67_247)
+    later.memo = 'To SAMPLE PERSON XXXXXX0000 Loan 04'
+    expect(autoCategory(h.db, later)).toBe('rv')
+    later.memo = 'To SAMPLE PERSON XXXXXX0000 Loan 01'
+    expect(autoCategory(h.db, later)).not.toBe('rv')
   })
 })

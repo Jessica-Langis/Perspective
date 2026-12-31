@@ -21,7 +21,7 @@ import { Rules } from './Documents.tsx'
 import { isCategory, list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
 import { categorySide, moneySide, keyOf, merchantKey, preview, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
-import { payOps, ruleOps } from '../logic/debtpay.ts'
+import { payOps, ruleOps, sameEntries, sameRule } from '../logic/debtpay.ts'
 import { extraPay, hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
@@ -52,6 +52,8 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     { k: 'direction', label: 'Money', type: 'select', options: [['out', 'Out'], ['in', 'In']] },
     { k: 'amount', label: 'Amount', type: 'money' },
     ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: categories(db), more: { label: 'Loan or card paid, or other account', options: options(db, ['asset', 'liability']) } }]),
+    ...(old && (m?.amount ?? 0) < 0 && db.accounts.get(m!.accountId)?.kind === 'asset'
+      ? [{ k: 'all', label: 'Also set every entry with this exact amount and bank wording to this loan, now and from now on', type: 'check' as const, show: (v: any) => !!debtOf(v.categoryId) && v.direction === 'out' }] : []),
     { k: 'splitId', label: 'Split part of it into', type: 'select', options: [['', 'No split'], ...options(db, ['expense', 'income'])] },
     { k: 'splitAmount', label: 'Split amount', type: 'money', optional: true, show: (v) => !!v.splitId },
     { k: 'projectId', label: 'Project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] },
@@ -59,6 +61,8 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     { k: 'incomeClass', label: 'Income kind', type: 'select', options: [['', 'Automatic'], ['baseline', 'Baseline'], ['supplemental', 'Supplemental'], ['oneTime', 'One-time'], ['reimbursement', 'Reimbursement'], ['other', 'Other']], show: (v) => v.direction === 'in' },
     { k: 'tags', label: 'Tags, comma separated', optional: true }, { k: 'voided', label: 'Void (keep, but count nothing)', type: 'check' },
   ]
+  // The loan or card this entry pays: the one chosen, or the one it already pays with its interest.
+  const debtOf = (chosen: string) => [isSplit ? splits.find((p) => db.accounts.get(p.accountId)?.kind === 'liability')?.accountId : chosen].find((id) => db.accounts.get(id ?? '')?.kind === 'liability')
   const value = old ? { date: old.date, description: old.description, accountId: m?.accountId, direction: (m?.amount ?? 0) > 0 ? 'in' : 'out', amount: Math.abs(m?.amount ?? 0), categoryId: splits[0]?.accountId, projectId: old.projectId ?? '', member: old.member ?? '', incomeClass: old.incomeClass ?? '', tags: c?.tags?.join(', ') ?? '', voided: old.voided, splitId: '' }
     : { date: today, direction: 'out', amount: null, categoryId: UNCAT_OUT }
 
@@ -82,6 +86,15 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     const paysDebt = !isSplit && v.categoryId !== c?.accountId && v.categoryId !== splits[0]?.accountId && v.amount < 0 && !v.voided &&
       db.accounts.get(v.categoryId)?.kind === 'liability' && db.accounts.get(v.accountId)?.kind === 'asset' && parts.length === 1
     const paid = paysDebt ? payOps(store.db, [{ ...next, postings: [next.postings[0], { accountId: UNCAT_OUT, amount: -v.amount, tags }] }], v.categoryId) : []
+    const debtId = v.all && old ? debtOf(v.categoryId) : undefined
+    if (debtId) {
+      const others = sameEntries(store.db, old!), rule = sameRule(store.db, old!, debtId)
+      const draft = { ...next, postings: [next.postings[0], { accountId: UNCAT_OUT, amount: -v.amount, tags }] }
+      const moved = payOps(store.db, paysDebt ? [draft, ...others] : others, debtId)
+      await store.applyAll([...(paysDebt ? [] : [{ c: 'txns' as const, id, v: next }]), ...moved, { c: 'rules', id: rule.id, v: rule }], 'Set loan payments')
+      say(`Saved. ${others.length} other ${others.length === 1 ? 'entry' : 'entries'} matched, and later ones will too.`)
+      return onClose()
+    }
     await store.apply(paid.length ? paid : [{ c: 'txns', id, v: next }], `${old ? 'Edit' : 'Add'} transaction`)
     if (paysDebt || (recategorised && keyOf(next) && isCategory(db.accounts.get(v.categoryId)))) setLearn({ txn: next, categoryId: v.categoryId })
     else onClose()
@@ -94,7 +107,7 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
       {isSplit && <ul className="lines">{splits.map((p) => <li key={p.accountId}><span>{db.accounts.get(p.accountId)?.name}</span><b>{money(Math.abs(p.amount), true)}</b></li>)}</ul>}
       {splits.some((p) => p.items?.length) && <ul className="lines">{splits.flatMap((p) => p.items ?? []).map((i, k) => <li key={k}><span>{i.name}</span><b>{money(i.amount, true)}</b></li>)}</ul>}
       {old?.docIds?.map((d) => <p key={d} className="muted">Source: {db.documents.get(d)?.name ?? 'document'}</p>)}
-      <Form fields={fields} value={value} onSave={save} onDelete={old ? async () => { assertUnchanged(store.db, 'txns', old.id, old._rev); await store.apply([{ c: 'txns', id: old.id, v: null }], 'Delete transaction'); say('Deleted. Undo is at the top.'); onClose() } : undefined} />
+      <Form fields={fields} value={value} onSave={save} preview={(text) => old && text.all && debtOf(text.categoryId) ? <p className="muted">{sameEntries(db, old).length} other entries match.</p> : null} onDelete={old ? async () => { assertUnchanged(store.db, 'txns', old.id, old._rev); await store.apply([{ c: 'txns', id: old.id, v: null }], 'Delete transaction'); say('Deleted. Undo is at the top.'); onClose() } : undefined} />
     </Sheet>
   )
 }

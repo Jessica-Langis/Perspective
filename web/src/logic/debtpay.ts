@@ -2,7 +2,8 @@
 // so the balance falls and it is not counted as spending a second time.
 import { addDays, dayGap } from '../data/format.ts'
 import { list, OPENING, type DB, type Op, type Txn } from '../data/model.ts'
-import { keyOf, preview, historyOps, type Rule } from './rules.ts'
+import { safeId } from './insights.ts'
+import { keyOf, textOf, moneySide, preview, historyOps, type Rule } from './rules.ts'
 
 type Posting = Txn['postings'][number]
 export type Payment = { postings: Posting[]; principal: number; interest: number; escrow: number }
@@ -108,3 +109,18 @@ export function payOps(db: DB, txns: Txn[], debtId: string): Op[] {
 /** A rule applied to what is already recorded, whether it names a category or a debt. */
 export const ruleOps = (db: DB, r: Rule): Op[] =>
   db.accounts.get(r.categoryId ?? '')?.kind === 'liability' ? payOps(db, preview(db, r).map((x) => x.before), r.categoryId!) : historyOps(db, r)
+
+const exact = (t: Txn) => textOf(t).toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim()
+
+/** Every other entry from the same account with this exact amount and bank wording, set by hand or not. */
+export function sameEntries(db: DB, t: Txn): Txn[] {
+  const side = moneySide(db, t)!
+  return (list(db, 'txns') as Txn[]).filter((o) => o.id !== t.id && !o.voided && exact(o) === exact(t) &&
+    o.postings.some((p) => p.accountId === side.accountId && p.amount === side.amount))
+}
+
+/** The rule that files later ones the same way. */
+export function sameRule(db: DB, t: Txn, debtId: string): Rule {
+  const side = moneySide(db, t)!, contains = exact(t), size = Math.abs(side.amount)
+  return { id: safeId(`r-${contains}-${side.accountId}-${size}`), contains, categoryId: debtId, priority: 2, enabled: true, source: 'learned', accountId: side.accountId, min: size, max: size }
+}
