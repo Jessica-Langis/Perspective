@@ -1,7 +1,8 @@
 // Unnamed entries gathered by payee, so each is named once.
 import { list, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Txn } from '../data/model.ts'
-import { categorySide, merchantKey, moneySide, PERSON, suggest } from './rules.ts'
+import { categorySide, keyOf, moneySide, PERSON, suggest } from './rules.ts'
 import { uncategorised } from './review.ts'
+import { payOps } from './debtpay.ts'
 import { safeId } from './insights.ts'
 
 export type Group = { id: string; name: string; key: string; way: 'in' | 'out'; txns: Txn[]; total: number; guess: string }
@@ -18,7 +19,7 @@ function sameName(db: DB, key: string) {
   if (first.length < 4 || VAGUE.has(first)) return ''
   const seen: string[] = []
   for (const t of list(db, 'txns') as Txn[]) {
-    if (t.voided || start(merchantKey(t.description)) !== start(key)) continue
+    if (t.voided || start(keyOf(t)) !== start(key)) continue
     const id = categorySide(db, t)?.accountId
     if (id && id !== UNCAT_IN && id !== UNCAT_OUT && (categorySide(db, t)!.amount > 0)) seen.push(id)
   }
@@ -29,17 +30,24 @@ export function autoCategory(db: DB, t: Txn): string {
   const amount = moneySide(db, t)?.amount ?? 0
   const found = suggest(db, t).categoryId
   // Money in that nothing else claims is income; money out that nothing claims is left.
-  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : PERSON.test(t.description.toLowerCase()) ? '' : sameName(db, merchantKey(t.description))
+  const id = found !== UNCAT_IN && found !== UNCAT_OUT ? found : amount > 0 ? 'pay' : PERSON.test(t.description.toLowerCase()) ? '' : sameName(db, keyOf(t))
   const target = db.accounts.get(id)
   return target && !target.closed ? id : ''
 }
 
 export function autoSortOps(db: DB): Op[] {
-  return uncategorised(db).flatMap((t): Op[] => {
+  const debts = new Map<string, Txn[]>()
+  const ops = uncategorised(db).flatMap((t): Op[] => {
     const categoryId = autoCategory(db, t), side = categorySide(db, t)
+    // A rule for a loan records a payment to it, not a category.
+    if (db.accounts.get(categoryId)?.kind === 'liability') {
+      if ((moneySide(db, t)?.amount ?? 0) < 0) (debts.get(categoryId) ?? debts.set(categoryId, []).get(categoryId)!).push(t)
+      return []
+    }
     // Not marked as set by hand, so a later correction or rule can still move it.
     return categoryId && side ? [{ c: 'txns', id: t.id, v: { ...t, postings: t.postings.map((p) => (p === side ? { ...p, accountId: categoryId } : p)) } }] : []
   })
+  return [...ops, ...[...debts].flatMap(([id, txns]) => payOps(db, txns, id))]
 }
 
 export function sortGroups(db: DB): Group[] {
@@ -47,7 +55,7 @@ export function sortGroups(db: DB): Group[] {
   for (const t of uncategorised(db)) {
     const amount = moneySide(db, t)?.amount ?? 0
     const way = amount > 0 ? 'in' : 'out'
-    const key = merchantKey(t.description)
+    const key = keyOf(t)
     const id = `${way}|${key || t.id}`
     // The likely category is offered; nothing changes until saved.
     const g = by.get(id) ?? { id, name: t.description, key, way, txns: [], total: 0, guess: autoCategory(db, t) }

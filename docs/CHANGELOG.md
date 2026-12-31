@@ -1,5 +1,13 @@
 # Changelog
 
+## 31 December 2026, recurring loan payments (not yet published)
+
+- Loans and cards can be chosen for several entries at once and in Category rules.
+- Choosing one for an entry offers a rule by its wording and exact amount; Auto-sort
+  and imports then record matching entries as payments, interest apart.
+- A bare "WITHDRAWAL" or "DEPOSIT" is read by the bank's memo, and is never treated
+  as the same payee as another bare one.
+
 ## 31 December 2026, removing a file (not yet published)
 
 - Any file with nothing recorded from it can be removed from the Documents list.

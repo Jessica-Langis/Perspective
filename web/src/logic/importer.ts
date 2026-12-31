@@ -103,11 +103,13 @@ export function previewImport(db: DB, accountId: string, text: string, mapping: 
     const s = suggest(db, draft)
     // A rule the owner made wins; otherwise a debt payment is not a category. A card
     // payment goes to the card itself when it is plain which one.
-    const debtId = notDebt.has(r.line) ? null : s.rule?.cardPayment ? cardPaid(db, p.description) ?? debtFor(db, accountId, p.amount, p.date, p.description)
-      : s.rule ? null : debtFor(db, accountId, p.amount, p.date, p.description)
+    const named = s.rule && db.accounts.get(s.categoryId)?.kind === 'liability' ? s.categoryId : null
+    const debtId = notDebt.has(r.line) ? null : named && p.amount < 0 && db.accounts.get(accountId)?.kind === 'asset' ? named
+      : s.rule?.cardPayment ? cardPaid(db, p.description) ?? debtFor(db, accountId, p.amount, p.date, p.description, p.memo)
+        : s.rule ? null : debtFor(db, accountId, p.amount, p.date, p.description, p.memo)
     if (debtId) {
       const left = owed.get(debtId) ?? owedOn(db, debtId)
-      const pay = payment(db, debtId, p.amount, left)
+      const pay = left > 0 ? payment(db, debtId, p.amount, left) : { principal: -p.amount, interest: 0, escrow: 0, postings: [{ accountId: debtId, amount: -p.amount }] }
       owed.set(debtId, left - pay.principal)
       const extra = [pay.interest && `interest about ${money(pay.interest, true)}`, pay.escrow && `escrow ${money(pay.escrow, true)}`].filter(Boolean).join(', ')
       return { line: r.line, status: 'new', txn: { ...draft, postings: [draft.postings[0], ...pay.postings] }, debt: { accountId: debtId, principal: pay.principal },

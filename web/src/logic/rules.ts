@@ -68,6 +68,18 @@ export function merchantKey(description: string) {
     .replace(/[#*]?\b\w*\d\w*\b/g, ' ').replace(/[^a-z& ]+/g, ' ').trim().split(/\s+/).slice(0, 3).join(' ')
 }
 
+/** Words that name how money moved and nothing else. */
+const BARE = new Set(['withdrawal', 'deposit', 'transfer', 'debit', 'credit', 'check', 'payment', 'ach', 'eft', 'pos', 'purchase', 'online', 'electronic', 'external', 'internal', 'withdraw'])
+const bare = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean).every((w) => BARE.has(w))
+type Worded = { description: string; memo?: string }
+/** The words to read an entry by: a bare "WITHDRAWAL" says who it was in the bank's memo. */
+export const textOf = (t: Worded) => (bare(t.description) && t.memo ? `${t.description} ${t.memo}` : t.description)
+/** Who an entry is with, or '' when nothing says: two bare withdrawals are not one payee. */
+export function keyOf(t: Worded) {
+  const who = bare(t.description) && t.memo ? t.memo : t.description
+  return bare(who) ? '' : merchantKey(who)
+}
+
 /** Bank wording with the store numbers and punctuation pulled apart from the names. */
 const wording = (s: string) => s.toLowerCase().replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').replace(/[_*#\s]+/g, ' ')
 
@@ -78,14 +90,14 @@ export const categorySide = (db: DB, t: Txn) => t.postings.find((p) => isCategor
 
 export function matches(db: DB, r: Rule, t: Txn) {
   if (!r.enabled || r.except?.includes(t.id)) return false
-  if (r.contains && !` ${norm(t.description)} `.includes(norm(r.contains))) return false
+  if (r.contains && !` ${norm(textOf(t))} `.includes(norm(r.contains))) return false
   const side = moneySide(db, t)
   // Money out only: pay or a refund from the same name is left as it is.
   if (r.cardPayment) {
     const account = side && db.accounts.get(side.accountId)
-    if (!r.pattern!.test(wording(t.description))) return false
+    if (!r.pattern!.test(wording(textOf(t)))) return false
     if (r.cardPayment === 'out' ? !(side && side.amount < 0 && account?.kind === 'asset') : !(side && side.amount > 0 && account?.subtype === 'creditCard')) return false
-  } else if (r.pattern && (!r.pattern.test(wording(t.description)) || !(side && (r.bothWays || side.amount < 0)))) return false
+  } else if (r.pattern && (!r.pattern.test(wording(textOf(t))) || !(side && (r.bothWays || side.amount < 0)))) return false
   if (r.accountId && side?.accountId !== r.accountId) return false
   const size = Math.abs(side?.amount ?? 0)
   if (r.min != null && size < r.min) return false
@@ -107,12 +119,12 @@ function fixedUnlessCorrected(db: DB, t: Txn) {
 
 /** Where earlier entries from this payee went, when they agree; `byHand` counts only corrections. */
 function agreed(db: DB, t: Txn, byHand = false): { id: string; n: number; of: number; key: string } | null {
-  const key = merchantKey(t.description)
+  const key = keyOf(t)
   if (!key || PERSON.test(t.description.toLowerCase())) return null
   const amount = moneySide(db, t)?.amount ?? 0
   const seen = new Map<string, number>()
   for (const o of list(db, 'txns') as Txn[]) {
-    if (o.voided || o.id === t.id || (byHand && !o.locked) || merchantKey(o.description) !== key) continue
+    if (o.voided || o.id === t.id || (byHand && !o.locked) || keyOf(o) !== key) continue
     const side = categorySide(db, o)
     if (side && ![UNCAT_IN, UNCAT_OUT].includes(side.accountId) && (side.amount > 0) === (amount < 0)) seen.set(side.accountId, (seen.get(side.accountId) ?? 0) + 1)
   }
@@ -165,6 +177,9 @@ export function applyRule(db: DB, r: Rule, t: Txn): Txn | null {
   const side = categorySide(db, t)
   let next: Txn = t
   const target = r.categoryId ? db.accounts.get(r.categoryId) : undefined
+  // A loan or card is paid only by money leaving a bank account.
+  const paying = target?.kind === 'liability' ? moneySide(db, t) : undefined
+  if (target?.kind === 'liability' && !(paying && paying.amount < 0 && db.accounts.get(paying.accountId)?.kind === 'asset')) return null
   if (target && side && side.accountId !== target.id && t.postings.length === 2) {
     next = { ...next, postings: next.postings.map((p) => (p === side ? { ...p, accountId: target.id } : p)) }
   }
@@ -201,7 +216,7 @@ export function suggest(db: DB, t: Txn): { categoryId: string; why: string; rule
     const back = refunded(db, t)
     if (back && db.accounts.has(back)) return { categoryId: back, why: 'Money back for a purchase' }
   }
-  const known = amount < 0 && !PERSON.test(t.description.toLowerCase()) ? knownFor(t.description) : undefined
+  const known = amount < 0 && !PERSON.test(t.description.toLowerCase()) ? knownFor(textOf(t)) : undefined
   if (known) return { categoryId: known, why: KNOWN_WHY }
   // Money in is income unless something says otherwise; only spending waits to be sorted.
   return { categoryId: amount < 0 ? UNCAT_OUT : 'pay', why: 'Not recognised yet' }

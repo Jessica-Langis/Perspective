@@ -192,3 +192,9 @@ entries and the files in Drive are not touched.
 
 **Remove** takes a file with nothing recorded from it off the list. The file stays in
 your Drive, in the Other folder. For one that was recorded, **Reverse** it first.
+
+## Recurring loan payments
+
+Money → Activity: open one of the withdrawals, pick the loan under **Loan or card
+paid**, Save, then press **Future and N earlier**. The rule matches the bank's wording
+and the exact amount. The loan account's type must be Loan to count in spending.
