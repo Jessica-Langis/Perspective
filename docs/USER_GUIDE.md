@@ -189,3 +189,6 @@ entry to change the "Detail" shown inside its category.
 
 Documents → History → **Remove reversed imports** takes them off both lists. Your
 entries and the files in Drive are not touched.
+
+**Remove** takes a file with nothing recorded from it off the list. The file stays in
+your Drive, in the Other folder. For one that was recorded, **Reverse** it first.
