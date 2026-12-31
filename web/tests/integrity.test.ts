@@ -15,7 +15,7 @@ import { ledger, period } from '../src/logic/spending.ts'
 import { spendingFindings } from '../src/logic/findings.ts'
 import { progress } from '../src/logic/intentions.ts'
 import { irregular, moved } from '../src/logic/reviewsteps.ts'
-import { clearReversedOps, reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
+import { clearReversedOps, importOps, imports, reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
 import { autoCategory } from '../src/logic/sort.ts'
 import { markOps, subscriptions, summary } from '../src/logic/subscriptions.ts'
 
@@ -233,5 +233,26 @@ describe('clearing reversed imports', () => {
     expect(h.db.documents.get('d1')!.status).toBe('reversed')
     run(h.db, clearReversedOps(h.db))
     expect([[...h.db.batches.keys()], [...h.db.documents.keys()], h.db.txns.size]).toEqual([['b2'], ['d2'], 1])
+  })
+})
+
+describe('a long savings statement', () => {
+  it('keeps every saved record small enough, and still reverses completely', () => {
+    const h = house()
+    const lines: string[] = []
+    for (let i = 0; i < 200; i++) {
+      h.txn(`Online transfer to SAV reference ${i}`, 'chk', -(1000 + i), 'transfer', { print: `p${i}`, memo: 'x'.repeat(200) })
+      lines.push(`2026-12-06,Transfer from checking,${((1000 + i) / 100).toFixed(2)}`)
+    }
+    const rows = previewImport(h.db, 'sav', `Date,Description,Amount\n${lines.join('\n')}`, map)
+    expect(rows.filter((r) => r.status === 'transfer')).toHaveLength(200)
+    const ops = importOps(h.db, 'sav', 's.csv', rows, '', map, '2026-12-31')
+    expect(Math.max(...ops.map((o) => JSON.stringify(o.v).length))).toBeLessThan(45_000)
+    run(h.db, ops)
+    expect(imports(h.db)).toHaveLength(1)
+    run(h.db, reverseOps(h.db, imports(h.db)[0].id))
+    expect([...h.db.txns.values()].every((t: any) => t.postings[1].accountId === 'transfer')).toBe(true)
+    run(h.db, clearReversedOps(h.db))
+    expect(h.db.batches.size).toBe(0)
   })
 })

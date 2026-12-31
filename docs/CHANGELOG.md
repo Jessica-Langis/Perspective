@@ -1,5 +1,10 @@
 # Changelog
 
+## 31 December 2026, large statement imports (not yet published)
+
+- A statement with many matched transfers saves; before, its record was too big.
+- A failed import says why beside the button, and messages show above open windows.
+
 ## 30 December 2026, clearing reversed imports (not yet published)
 
 - Documents → History → **Remove reversed imports**. Entries and Drive files are untouched.

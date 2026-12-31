@@ -18,6 +18,9 @@ const MESSAGES: Record<string, string> = {
   not_configured: 'The backend is missing its client id.',
   server_error: 'Google could not complete that. Nothing was lost; try again.',
   offline: 'You’re offline. Your records need a connection; reload once you’re back online.',
+  record_too_large: 'One record was too big to save, so nothing was saved.',
+  too_large: 'That file is too large.',
+  bad_request: 'Google would not accept that change, so nothing was saved.',
   unreachable: 'Google could not be reached. Check your connection and reload; if you were saving, check that the change is there.',
 }
 

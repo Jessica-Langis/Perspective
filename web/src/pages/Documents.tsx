@@ -9,7 +9,7 @@ import { extractFile, redactedCopy, type Extracted } from '../logic/extract.ts'
 import { DOC_TYPES, FOLDER_FOR, classify, extract, candidates, commitDocument, reverseDocument, coverage, missingFields, type DocType } from '../logic/documents.ts'
 import { assertUnchanged } from '../logic/entry.ts'
 import { redactText, findSensitive } from '../logic/redact.ts'
-import { detectMapping, previewImport, importOps, openingOverlap, reverseOps, reversedDocs, clearReversedOps, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
+import { detectMapping, previewImport, importOps, openingOverlap, reverseOps, reversedDocs, clearReversedOps, imports, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
 import { merchantKey, conflicts, ranked, preview, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
 import { SortSheet } from '../ui/sort.tsx'
@@ -62,7 +62,11 @@ function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => voi
   const overlap = accountId ? openingOverlap(db, accountId, rows) : null
   const balance = accountId ? list(db, 'txns').filter((t) => !t.voided).flatMap((t) => t.postings).filter((p: any) => p.accountId === accountId).reduce((n: number, p: any) => n + p.amount, 0) + rows.filter((r) => r.status === 'new').reduce((n, r) => n + r.txn!.postings[0].amount, 0) + rows.filter((r) => r.status === 'transfer').reduce((n, r) => n + r.txn!.postings[0].amount, 0) + (overlap && keep ? overlap.amount - overlap.held : 0) : 0
   const stated = closing === '' ? null : Math.round(Number(closing) * 100) * (db.accounts.get(accountId)?.kind === 'liability' && Number(closing) > 0 ? -1 : 1)
-  const commit = () => run(async () => {
+  const [failed, setFailed] = useState('')
+  const [saving, setSaving] = useState(false)
+  // Said here as well, beside the button that was pressed.
+  const commit = () => { setFailed(''); setSaving(true); void run(async () => { try { await save() } catch (e: any) { setFailed(e.message); throw e } finally { setSaving(false) } }, `Imported ${count('new') + count('transfer')} new${count('entered') ? `, matched ${count('entered')} typed` : ''}`) }
+  const save = async () => {
     // Someone else may have imported this since the preview was drawn.
     await store.refresh()
     const fresh = previewImport(store.db, accountId, open.x.text, mapping, asNew, notDebt)
@@ -74,7 +78,7 @@ function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => voi
     await store.apply([...ops, { c: 'documents', id: open.doc.id, v: { ...store.db.documents.get(open.doc.id), ...open.doc, status: 'processed', batchId: batch.id, accountId } }], 'Import statement')
     onDone()
     if (fresh.some((r) => r.status === 'new' && [UNCAT_IN, UNCAT_OUT].includes(r.txn!.postings[1].accountId))) sortNext()
-  }, `Imported ${count('new') + count('transfer')} new${count('entered') ? `, matched ${count('entered')} typed` : ''}`)
+  }
   if (!accounts.length) return <FirstAccount />
   const columns = !saved && !detected.confident
   return (
@@ -100,7 +104,8 @@ function ImportPanel({ open, onDone, sortNext }: { open: Open; onDone: () => voi
         <div className="filters"><label>Statement closing balance (optional check)<input inputMode="decimal" value={closing} onChange={(e) => setClosing(e.target.value)} /></label>
           {stated !== null && <p className={stated === balance ? 'good' : 'warn'}>{stated === balance ? '✓ Reconciles exactly' : `● Records would show ${money(balance, true)}; ${money(stated - balance, true)} apart. Check the opening balance or missing statements.`}</p>}</div>
         {overlap && <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />{`My balance of ${money(Math.abs(overlap.held), true)} on ${dateText(overlap.opening.date)} already includes the ${overlap.count} line${overlap.count === 1 ? '' : 's'} dated on or before then`}</label>}
-        <button onClick={commit} disabled={!count('new') && !count('transfer') && !count('entered')}>Import {count('new') + count('transfer')} new{count('entered') ? `, match ${count('entered')} typed` : ''}</button>
+        <button onClick={commit} disabled={saving || (!count('new') && !count('transfer') && !count('entered'))}>{saving ? 'Saving…' : <>Import {count('new') + count('transfer')} new{count('entered') ? `, match ${count('entered')} typed` : ''}</>}</button>
+        {failed && <p className="error" role="alert">Not imported: {failed}</p>}
       </>}
     </>
   )
@@ -266,7 +271,7 @@ export default function Documents() {
   }, [docs, drive])
 
   const reverse = (d: Rec) => confirm(`Undo everything recorded from "${d.name}"?`) && run(() => store.apply(d.batchId ? reverseOps(db, d.batchId) : reverseDocument(db, d.id), 'Reverse import'), 'Reversed')
-  const clearable = Math.max(list(db, 'batches').filter((b) => b.reversed).length, reversedDocs(db).length)
+  const clearable = Math.max(imports(db).filter((b) => b.reversed).length, reversedDocs(db).length)
   const count = (...s: string[]) => docs.filter((d) => s.includes(d.status)).length
   const cover = coverage(db, today)
   const shown = docs.filter((d) => (tab === 'Inbox' ? ['review', 'pending', 'waiting', 'failed', 'unsupported'].includes(d.status) : true) && (!q || `${d.name} ${DOC_TYPES[d.type as DocType]} ${d.fields?.merchant ?? ''}`.toLowerCase().includes(q.toLowerCase())))
@@ -300,7 +305,7 @@ export default function Documents() {
         <button className="quiet" onClick={() => confirm('Remove all reversed imports from these lists? Your entries and the files in Drive are not touched.') && run(() => store.applyAll(clearReversedOps(store.db), 'Clear reversed imports'), 'Removed')}>Remove reversed imports ({clearable})</button>
       </div>}
       {tab === 'History' && <Fold title="Import history"><Card>
-        <Table rows={list(db, 'batches').sort((a, b) => String(b.date).localeCompare(a.date))} keyOf={(b) => b.id} empty="No statement imports yet."
+        <Table rows={imports(db).sort((a, b) => String(b.date).localeCompare(a.date))} keyOf={(b) => b.id} empty="No statement imports yet."
           columns={[{ head: 'Imported', cell: (b) => dateText(b.date) }, { head: 'File', cell: (b) => b.fileName }, { head: 'Account', cell: (b) => db.accounts.get(b.accountId)?.name }, { head: 'Covers', cell: (b) => `${dateText(b.from)} to ${dateText(b.to)}` }, { head: 'Added', num: true, cell: (b) => `${b.added} (${b.duplicates} skipped, ${b.rejected} rejected)` },
             { head: '', cell: (b) => (b.reversed ? 'Reversed' : canEdit && <button className="quiet" onClick={() => confirm('Remove the transactions this import added?') && run(() => store.apply(reverseOps(db, b.id), 'Reverse import'), 'Import reversed')}>Reverse</button>) }]} />
       </Card></Fold>}
