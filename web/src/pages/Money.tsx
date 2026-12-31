@@ -21,7 +21,7 @@ import { Rules } from './Documents.tsx'
 import { isCategory, list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
 import { categorySide, moneySide, keyOf, merchantKey, preview, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
-import { payOps, ruleOps, sameEntries, sameRule } from '../logic/debtpay.ts'
+import { payOps, ruleOps, sameEntries, sameRule, turned } from '../logic/debtpay.ts'
 import { extraPay, hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
@@ -52,7 +52,7 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     { k: 'direction', label: 'Money', type: 'select', options: [['out', 'Out'], ['in', 'In']] },
     { k: 'amount', label: 'Amount', type: 'money' },
     ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: categories(db), more: { label: 'Loan or card paid, or other account', options: options(db, ['asset', 'liability']) } }]),
-    ...(old && (m?.amount ?? 0) < 0 && db.accounts.get(m!.accountId)?.kind === 'asset'
+    ...(old && db.accounts.get(m?.accountId ?? '')?.kind === 'asset'
       ? [{ k: 'all', label: 'Also set every entry with this exact amount and bank wording to this loan, now and from now on', type: 'check' as const, show: (v: any) => !!debtOf(v.categoryId) && v.direction === 'out' }] : []),
     { k: 'splitId', label: 'Split part of it into', type: 'select', options: [['', 'No split'], ...options(db, ['expense', 'income'])] },
     { k: 'splitAmount', label: 'Split amount', type: 'money', optional: true, show: (v) => !!v.splitId },
@@ -83,14 +83,15 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     const next: Txn = { ...old, id, date: v.date, description: v.description, projectId: v.projectId, member: v.member, incomeClass: v.incomeClass, voided: v.voided,
       locked: old?.locked || recategorised || !old, postings: [{ accountId: v.accountId, amount: v.amount }, ...parts] }
     // Money paid to a loan or card is split into what comes off it and the interest.
-    const paysDebt = !isSplit && v.categoryId !== c?.accountId && v.categoryId !== splits[0]?.accountId && v.amount < 0 && !v.voided &&
+    const paysDebt = !isSplit && (v.categoryId !== c?.accountId && v.categoryId !== splits[0]?.accountId || (m?.amount ?? 0) > 0) && v.amount < 0 && !v.voided &&
       db.accounts.get(v.categoryId)?.kind === 'liability' && db.accounts.get(v.accountId)?.kind === 'asset' && parts.length === 1
     const paid = paysDebt ? payOps(store.db, [{ ...next, postings: [next.postings[0], { accountId: UNCAT_OUT, amount: -v.amount, tags }] }], v.categoryId) : []
     const debtId = v.all && old ? debtOf(v.categoryId) : undefined
     if (debtId) {
       const others = sameEntries(store.db, old!), rule = sameRule(store.db, old!, debtId)
       const draft = { ...next, postings: [next.postings[0], { accountId: UNCAT_OUT, amount: -v.amount, tags }] }
-      const moved = payOps(store.db, paysDebt ? [draft, ...others] : others, debtId)
+      const outward = others.map((o) => ((moneySide(store.db, o)?.amount ?? 0) > 0 ? turned(store.db, o) ?? o : o))
+      const moved = payOps(store.db, paysDebt ? [draft, ...outward] : outward, debtId)
       await store.applyAll([...(paysDebt ? [] : [{ c: 'txns' as const, id, v: next }]), ...moved, { c: 'rules', id: rule.id, v: rule }], 'Set loan payments')
       say(`Saved. ${others.length} other ${others.length === 1 ? 'entry' : 'entries'} matched, and later ones will too.`)
       return onClose()
@@ -107,7 +108,7 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
       {isSplit && <ul className="lines">{splits.map((p) => <li key={p.accountId}><span>{db.accounts.get(p.accountId)?.name}</span><b>{money(Math.abs(p.amount), true)}</b></li>)}</ul>}
       {splits.some((p) => p.items?.length) && <ul className="lines">{splits.flatMap((p) => p.items ?? []).map((i, k) => <li key={k}><span>{i.name}</span><b>{money(i.amount, true)}</b></li>)}</ul>}
       {old?.docIds?.map((d) => <p key={d} className="muted">Source: {db.documents.get(d)?.name ?? 'document'}</p>)}
-      <Form fields={fields} value={value} onSave={save} preview={(text) => old && text.all && debtOf(text.categoryId) ? <p className="muted">{sameEntries(db, old).length} other entries match.</p> : null} onDelete={old ? async () => { assertUnchanged(store.db, 'txns', old.id, old._rev); await store.apply([{ c: 'txns', id: old.id, v: null }], 'Delete transaction'); say('Deleted. Undo is at the top.'); onClose() } : undefined} />
+      <Form fields={fields} value={value} onSave={save} preview={(text) => old && text.all && debtOf(text.categoryId) ? <p className="muted">{sameEntries(db, old).length} other entries match{(() => { const n = sameEntries(db, old).filter((o) => (moneySide(db, o)?.amount ?? 0) > 0).length; return n ? `; ${n} recorded as money in will change to out` : '' })()}.</p> : null} onDelete={old ? async () => { assertUnchanged(store.db, 'txns', old.id, old._rev); await store.apply([{ c: 'txns', id: old.id, v: null }], 'Delete transaction'); say('Deleted. Undo is at the top.'); onClose() } : undefined} />
     </Sheet>
   )
 }
@@ -192,10 +193,19 @@ function Transactions({ ids }: { ids: string[] }) {
     .filter((r) => (!only.length || only.includes(r.t.id)) && (!account || r.t.postings.some((p) => p.accountId === account)) && (!category || r.t.postings.some((p) => p.accountId === category)) &&
       (!q || `${r.t.description} ${r.t.date} ${r.category} ${r.account} ${(r.amount / 100).toFixed(2)}`.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => b.t.date.localeCompare(a.t.date)), [db, q, account, category, only])
+  const switchBulk = () => run(async () => {
+    const ops = [...picked].flatMap((id) => {
+      const t = store.db.txns.get(id) as Txn | undefined, next = t && turned(store.db, t)
+      return next ? [{ c: 'txns' as const, id, v: next }] : []
+    })
+    if (!ops.length) throw new Error('Split entries have to be changed one at a time.')
+    await store.applyAll(ops, 'Switch money in and out')
+    setPicked(new Set())
+  }, 'Switched. Undo is at the top.')
   const applyBulk = () => run(async () => {
     if (db.accounts.get(bulk)?.kind === 'liability') {
       const ops = payOps(store.db, [...picked].map((id) => store.db.txns.get(id) as Txn).filter(Boolean), bulk)
-      if (!ops.length) throw new Error('Only money paid out of a bank account can pay a loan or card.')
+      if (!ops.length) throw new Error('Only money paid out of a bank account can pay a loan or card. If these are recorded as money in, press Switch in/out first.')
       await store.applyAll(ops, 'Bulk loan payment')
     } else await store.apply([...picked].flatMap((id) => {
       const t = db.txns.get(id) as Txn, c = t && categorySide(db, t)
@@ -214,7 +224,7 @@ function Transactions({ ids }: { ids: string[] }) {
         <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         {!!only.length && <button className="quiet" onClick={() => setOnly([])}>Clear selection from insight</button>}
       </div>
-      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}<optgroup label="Payment to a loan or card">{debts(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup></select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
+      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}<optgroup label="Payment to a loan or card">{debts(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup></select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={switchBulk}>Switch in/out</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
       <Table rows={rows} keyOf={(r) => r.t.id} onRow={canEdit ? (r) => setOpen(r.t) : undefined} empty="No transactions match. Import statements under Documents."
         columns={[
           ...(canEdit ? [{ head: 'Pick', hide: !picking, cell: (r: any) => <input type="checkbox" aria-label={`Select ${r.t.description}`} checked={picked.has(r.t.id)} onClick={(e) => e.stopPropagation()} onChange={() => setPicked((s) => { const n = new Set(s); n.has(r.t.id) ? n.delete(r.t.id) : n.add(r.t.id); return n })} /> }] : []),

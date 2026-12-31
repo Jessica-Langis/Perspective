@@ -1,7 +1,7 @@
 // Bank entries that pay a card or loan. The part that pays the debt is a transfer,
 // so the balance falls and it is not counted as spending a second time.
 import { addDays, dayGap } from '../data/format.ts'
-import { list, OPENING, type DB, type Op, type Txn } from '../data/model.ts'
+import { list, OPENING, UNCAT_IN, UNCAT_OUT, type DB, type Op, type Txn } from '../data/model.ts'
 import { safeId } from './insights.ts'
 import { keyOf, textOf, moneySide, preview, historyOps, type Rule } from './rules.ts'
 
@@ -112,11 +112,27 @@ export const ruleOps = (db: DB, r: Rule): Op[] =>
 
 const exact = (t: Txn) => textOf(t).toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim()
 
-/** Every other entry from the same account with this exact amount and bank wording, set by hand or not. */
+/**
+ * A two-sided entry turned round, for one recorded as money in that was money out
+ * or the reverse. Income and uncategorized spending swap with the direction.
+ * Splits and receipts are left alone.
+ */
+export function turned(db: DB, t: Txn): Txn | null {
+  const side = moneySide(db, t)
+  if (!side || t.postings.length !== 2 || t.postings.some((p) => p.items?.length)) return null
+  const out = side.amount > 0
+  return { ...t, incomeClass: '', postings: t.postings.map((p) => {
+    const a = db.accounts.get(p.accountId)
+    const accountId = p === side ? p.accountId : out && a?.kind === 'income' ? UNCAT_OUT : !out && p.accountId === UNCAT_OUT ? UNCAT_IN : p.accountId
+    return { ...p, accountId, amount: -p.amount }
+  }) }
+}
+
+/** Every other entry from the same account with this exact amount and bank wording, either direction, set by hand or not. */
 export function sameEntries(db: DB, t: Txn): Txn[] {
   const side = moneySide(db, t)!
   return (list(db, 'txns') as Txn[]).filter((o) => o.id !== t.id && !o.voided && exact(o) === exact(t) &&
-    o.postings.some((p) => p.accountId === side.accountId && p.amount === side.amount))
+    o.postings.some((p) => p.accountId === side.accountId && Math.abs(p.amount) === Math.abs(side.amount)))
 }
 
 /** The rule that files later ones the same way. */

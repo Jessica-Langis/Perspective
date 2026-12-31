@@ -1,5 +1,11 @@
 # Changelog
 
+## 31 December 2026, money recorded the wrong way round (not yet published)
+
+- **Switch in/out** turns selected entries round in Money Activity.
+- Turning one to Out on its screen also offers the loan tickbox, which turns the
+  matching ones round too.
+
 ## 31 December 2026, one tick for matching loan payments (not yet published)
 
 - Editing a payment and choosing a loan now offers to set every entry with the same
