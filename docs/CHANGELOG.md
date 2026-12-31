@@ -1,5 +1,10 @@
 # Changelog
 
+## 31 December 2026, one tick for matching loan payments (not yet published)
+
+- Editing a payment and choosing a loan now offers to set every entry with the same
+  exact amount and bank wording, including ones set by hand, and later imports.
+
 ## 31 December 2026, recurring loan payments (not yet published)
 
 - Loans and cards can be chosen for several entries at once and in Category rules.
