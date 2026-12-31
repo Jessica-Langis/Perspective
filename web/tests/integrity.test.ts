@@ -16,7 +16,8 @@ import { spendingFindings } from '../src/logic/findings.ts'
 import { progress } from '../src/logic/intentions.ts'
 import { irregular, moved } from '../src/logic/reviewsteps.ts'
 import { clearReversedOps, importOps, imports, reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
-import { autoCategory } from '../src/logic/sort.ts'
+import { autoCategory, autoSortOps, sortGroups } from '../src/logic/sort.ts'
+import { ruleOps } from '../src/logic/debtpay.ts'
 import { markOps, subscriptions, summary } from '../src/logic/subscriptions.ts'
 
 beforeAll(() => loadEngine(readFileSync(new URL('../public/engine.wasm', import.meta.url))))
@@ -254,5 +255,38 @@ describe('a long savings statement', () => {
     expect([...h.db.txns.values()].every((t: any) => t.postings[1].accountId === 'transfer')).toBe(true)
     run(h.db, clearReversedOps(h.db))
     expect(h.db.batches.size).toBe(0)
+  })
+})
+
+describe('recurring loan payments worded as withdrawals', () => {
+  const setup = () => {
+    const h = house()
+    h.db.accounts.set('boat', { id: 'boat', name: 'Boat', kind: 'liability', subtype: 'loan', closed: false } as any)
+    const w = (memo: string, cents = 43_779) => h.txn('WITHDRAWAL', 'chk', -cents, 'uncategorized-expense', { memo })
+    return { ...h, w }
+  }
+  const rule = { id: 'r', contains: 'to sample person', categoryId: 'boat', accountId: 'chk', min: 43_779, max: 43_779, priority: 1, enabled: true, source: 'learned' as const }
+
+  it('files the same words and exact amount as payments, and nothing else', () => {
+    const h = setup()
+    const a = h.w('To SAMPLE PERSON XXXXXX0000 Loan 01'), other = h.w('To SAMPLE PERSON XXXXXX0000 Loan 01', 5_000), cash = h.w('Cash at branch')
+    run(h.db, ruleOps(h.db, rule))
+    const to = (id: string) => (h.db.txns.get(id) as Txn).postings.map((p) => p.accountId)
+    expect([to(a.id), to(other.id), to(cash.id)]).toEqual([['chk', 'boat'], ['chk', 'uncategorized-expense'], ['chk', 'uncategorized-expense']])
+    expect(facts(h.db, merchantKey).filter((f) => f.categoryId === 'transport').map((f) => f.amount)).toEqual([43_779])
+  })
+  it('Auto-sort and imports follow the rule', () => {
+    const h = setup()
+    h.db.rules.set('r', rule as any)
+    h.w('To SAMPLE PERSON XXXXXX0000 Loan 01')
+    expect(autoSortOps(h.db).map((o) => (o.v as Txn).postings[1].accountId)).toEqual(['boat'])
+    const row = previewImport(h.db, 'chk', 'Date,Description,Amount,Memo\n2026-12-20,WITHDRAWAL,-437.79,To SAMPLE PERSON Loan 01', { ...map, memo: 3 })[0]
+    expect(row.txn!.postings[1]).toMatchObject({ accountId: 'boat', amount: 43_779 })
+  })
+  it('one bare withdrawal says nothing about the next', () => {
+    const h = setup()
+    h.txn('WITHDRAWAL', 'chk', -4000, 'dining', { locked: true }); h.txn('WITHDRAWAL', 'chk', -5000, 'dining', { locked: true })
+    expect(autoCategory(h.db, h.draft('WITHDRAWAL', -100))).toBe('')
+    expect(sortGroups(h.db)).toEqual([])
   })
 })

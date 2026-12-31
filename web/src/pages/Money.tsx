@@ -19,18 +19,22 @@ import { Card, Table, Tabs, Sheet, Form, Stat, Bars, Empty, LineChart, Fold, typ
 import { money, addMonths, monthName, dateText } from '../data/format.ts'
 import { Rules } from './Documents.tsx'
 import { isCategory, list, uid, UNCAT_OUT, type Txn, type DB, type Rec } from '../data/model.ts'
-import { categorySide, moneySide, merchantKey, preview, historyOps, conflicts, type Rule } from '../logic/rules.ts'
+import { categorySide, moneySide, keyOf, merchantKey, preview, conflicts, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
+import { payOps, ruleOps } from '../logic/debtpay.ts'
 import { extraPay, hasCash, settled } from '../logic/home.ts'
 import { assertUnchanged, signedAmount } from '../logic/entry.ts'
 
 const options = (db: DB, kinds: string[]): [string, string][] => byName(list(db, 'accounts')).filter((x) => kinds.includes(x.kind) && !x.closed).map((x) => [x.id, x.name])
+const debts = (db: DB): [string, string][] => options(db, ['liability'])
 const categories = (db: DB): [string, string][] => byName(list(db, 'accounts')).filter((x) => isCategory(x) && !x.closed).map((x) => [x.id, x.name])
 
 function view(db: DB, t: Txn) {
   const m = moneySide(db, t), c = categorySide(db, t)
   const other = c ? db.accounts.get(c.accountId)?.name : t.postings.filter((p) => p !== m).map((p) => db.accounts.get(p.accountId)?.name).join(', ')
-  return { account: db.accounts.get(m?.accountId ?? '')?.name ?? '', category: c ? (t.postings.length > 2 ? 'Split' : other) : `Transfer: ${other}`, amount: m?.amount ?? 0 }
+  // A loan payment with its interest reads as what it paid, not as a split.
+  const paid = m && m.amount < 0 && db.accounts.get(m.accountId)?.kind === 'asset' ? t.postings.find((p) => p !== m && db.accounts.get(p.accountId)?.kind === 'liability') : undefined
+  return { account: db.accounts.get(m?.accountId ?? '')?.name ?? '', category: paid ? `Payment: ${db.accounts.get(paid.accountId)?.name}` : c ? (t.postings.length > 2 ? 'Split' : other) : `Transfer: ${other}`, amount: m?.amount ?? 0 }
 }
 
 /** Edit one transaction, then offer to remember a category correction. */
@@ -47,7 +51,7 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     { k: 'accountId', label: 'Account', type: 'select', options: options(db, ['asset', 'liability']) },
     { k: 'direction', label: 'Money', type: 'select', options: [['out', 'Out'], ['in', 'In']] },
     { k: 'amount', label: 'Amount', type: 'money' },
-    ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: categories(db), more: { label: 'Transfer to or from an account', options: options(db, ['asset', 'liability']) } }]),
+    ...(isSplit ? [] : [{ k: 'categoryId', label: 'Category, or the other account for a transfer', type: 'select' as const, options: categories(db), more: { label: 'Loan or card paid, or other account', options: options(db, ['asset', 'liability']) } }]),
     { k: 'splitId', label: 'Split part of it into', type: 'select', options: [['', 'No split'], ...options(db, ['expense', 'income'])] },
     { k: 'splitAmount', label: 'Split amount', type: 'money', optional: true, show: (v) => !!v.splitId },
     { k: 'projectId', label: 'Project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] },
@@ -74,8 +78,12 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
     const recategorised = !!c && !isSplit && v.categoryId !== c.accountId
     const next: Txn = { ...old, id, date: v.date, description: v.description, projectId: v.projectId, member: v.member, incomeClass: v.incomeClass, voided: v.voided,
       locked: old?.locked || recategorised || !old, postings: [{ accountId: v.accountId, amount: v.amount }, ...parts] }
-    await store.apply([{ c: 'txns', id, v: next }], `${old ? 'Edit' : 'Add'} transaction`)
-    if (recategorised && merchantKey(next.description) && isCategory(db.accounts.get(v.categoryId))) setLearn({ txn: next, categoryId: v.categoryId })
+    // Money paid to a loan or card is split into what comes off it and the interest.
+    const paysDebt = !isSplit && v.categoryId !== c?.accountId && v.categoryId !== splits[0]?.accountId && v.amount < 0 && !v.voided &&
+      db.accounts.get(v.categoryId)?.kind === 'liability' && db.accounts.get(v.accountId)?.kind === 'asset' && parts.length === 1
+    const paid = paysDebt ? payOps(store.db, [{ ...next, postings: [next.postings[0], { accountId: UNCAT_OUT, amount: -v.amount, tags }] }], v.categoryId) : []
+    await store.apply(paid.length ? paid : [{ c: 'txns', id, v: next }], `${old ? 'Edit' : 'Add'} transaction`)
+    if (paysDebt || (recategorised && keyOf(next) && isCategory(db.accounts.get(v.categoryId)))) setLearn({ txn: next, categoryId: v.categoryId })
     else onClose()
   }
 
@@ -94,26 +102,32 @@ function TxnSheet({ txn, onClose }: { txn: Txn | 'new'; onClose: () => void }) {
 function Learn({ txn, categoryId, onClose }: { txn: Txn; categoryId: string; onClose: () => void }) {
   const { db, store, run } = useApp()
   const side = moneySide(db, txn)!
-  const [narrow, setNarrow] = useState(false)
-  const [contains, setContains] = useState(merchantKey(txn.description))
-  const rule: Rule = { id: safeId(`r-${contains}${narrow ? `-${side.accountId}-${Math.abs(side.amount)}` : ''}`), contains, categoryId, priority: 1, enabled: true, source: 'learned',
-    ...(narrow ? { accountId: side.accountId, min: Math.round(Math.abs(side.amount) * 0.75), max: Math.round(Math.abs(side.amount) * 1.25) } : {}) }
+  // A loan payment repeats to the cent, so it is told by its exact amount.
+  const loan = db.accounts.get(categoryId)?.kind === 'liability'
+  const [narrow, setNarrow] = useState(loan)
+  const [contains, setContains] = useState(keyOf(txn))
+  const size = Math.abs(side.amount)
+  const low = loan ? size : Math.round(size * 0.75), high = loan ? size : Math.round(size * 1.25)
+  const rule: Rule = { id: safeId(`r-${contains}${narrow ? `-${side.accountId}-${size}` : ''}`), contains, categoryId, priority: 1, enabled: true, source: 'learned',
+    ...(narrow ? { accountId: side.accountId, min: low, max: high } : {}) }
+  // With no words to go on, only the account and amount can tell one from another.
+  const usable = !!contains.trim() || (loan && narrow)
   const hits = preview(db, rule)
   const clash = conflicts(db, rule)
-  const remember = (history: boolean) => run(async () => { await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? historyOps(db, rule) : [])], 'Learn rule'); onClose() }, 'Remembered')
+  const remember = (history: boolean) => run(async () => { await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? ruleOps(db, rule) : [])], 'Learn rule'); onClose() }, 'Remembered')
   return (
     <Sheet title="Remember this?" onClose={onClose}>
-      <p>Saved. Should <b>{db.accounts.get(categoryId)?.name}</b> be used for similar entries?</p>
+      <p>Saved. {loan ? <>Should payments like this go to <b>{db.accounts.get(categoryId)?.name}</b> from now on?</> : <>Should <b>{db.accounts.get(categoryId)?.name}</b> be used for similar entries?</>}</p>
       <div className="form">
         <label><span>When the description contains</span><input value={contains} onChange={(e) => setContains(e.target.value)} /></label>
-        <label className="check"><span>Only from this account and for similar amounts ({money(rule.min ?? Math.abs(side.amount) * 0.75)}–{money(rule.max ?? Math.abs(side.amount) * 1.25)})</span><input type="checkbox" checked={narrow} onChange={(e) => setNarrow(e.target.checked)} /></label>
+        <label className="check"><span>{loan ? `Only from this account and for exactly ${money(size, true)}` : `Only from this account and for similar amounts (${money(low)}–${money(high)})`}</span><input type="checkbox" checked={narrow} onChange={(e) => setNarrow(e.target.checked)} /></label>
       </div>
       <p className="muted">{hits.length} earlier entr{hits.length === 1 ? 'y' : 'ies'} would change. Entries you corrected by hand stay as they are.</p>
       {!!hits.length && <ul className="lines">{hits.slice(0, 5).map((h) => <li key={h.before.id}><span>{h.before.description}</span><span className="muted">{dateText(h.before.date)}</span><b>{view(db, h.before).category}</b></li>)}</ul>}
       {!!clash.length && <p className="error">Conflicts with: {clash.map((r) => `"${r.contains}"`).join(', ')}. The higher priority or more specific rule wins.</p>}
       <div className="row">
-        <button onClick={() => remember(false)} disabled={!contains.trim()}>Future matches</button>
-        <button onClick={() => remember(true)} disabled={!contains.trim() || !hits.length}>Future and {hits.length} earlier</button>
+        <button onClick={() => remember(false)} disabled={!usable}>Future matches</button>
+        <button onClick={() => remember(true)} disabled={!usable || !hits.length}>Future and {hits.length} earlier</button>
         <button className="quiet" onClick={onClose}>Just this one</button>
       </div>
     </Sheet>
@@ -166,7 +180,11 @@ function Transactions({ ids }: { ids: string[] }) {
       (!q || `${r.t.description} ${r.t.date} ${r.category} ${r.account} ${(r.amount / 100).toFixed(2)}`.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => b.t.date.localeCompare(a.t.date)), [db, q, account, category, only])
   const applyBulk = () => run(async () => {
-    await store.apply([...picked].flatMap((id) => {
+    if (db.accounts.get(bulk)?.kind === 'liability') {
+      const ops = payOps(store.db, [...picked].map((id) => store.db.txns.get(id) as Txn).filter(Boolean), bulk)
+      if (!ops.length) throw new Error('Only money paid out of a bank account can pay a loan or card.')
+      await store.applyAll(ops, 'Bulk loan payment')
+    } else await store.apply([...picked].flatMap((id) => {
       const t = db.txns.get(id) as Txn, c = t && categorySide(db, t)
       return c && t.postings.length === 2 ? [{ c: 'txns' as const, id, v: { ...t, locked: true, postings: t.postings.map((p) => (p === c ? { ...p, accountId: bulk } : p)) } }] : []
     }), 'Bulk category')
@@ -183,7 +201,7 @@ function Transactions({ ids }: { ids: string[] }) {
         <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         {!!only.length && <button className="quiet" onClick={() => setOnly([])}>Clear selection from insight</button>}
       </div>
-      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
+      {!!picked.size && <div className="filters"><b>{picked.size} selected</b><select aria-label="New category" value={bulk} onChange={(e) => setBulk(e.target.value)}><option value="">Set category to…</option>{categories(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}<optgroup label="Payment to a loan or card">{debts(db).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup></select><button disabled={!bulk} onClick={applyBulk}>Apply</button><button className="quiet" onClick={() => setPicked(new Set())}>Clear</button></div>}
       <Table rows={rows} keyOf={(r) => r.t.id} onRow={canEdit ? (r) => setOpen(r.t) : undefined} empty="No transactions match. Import statements under Documents."
         columns={[
           ...(canEdit ? [{ head: 'Pick', hide: !picking, cell: (r: any) => <input type="checkbox" aria-label={`Select ${r.t.description}`} checked={picked.has(r.t.id)} onClick={(e) => e.stopPropagation()} onChange={() => setPicked((s) => { const n = new Set(s); n.has(r.t.id) ? n.delete(r.t.id) : n.add(r.t.id); return n })} /> }] : []),

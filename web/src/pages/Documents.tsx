@@ -9,6 +9,7 @@ import { extractFile, redactedCopy, type Extracted } from '../logic/extract.ts'
 import { DOC_TYPES, FOLDER_FOR, classify, extract, candidates, commitDocument, reverseDocument, coverage, missingFields, type DocType } from '../logic/documents.ts'
 import { assertUnchanged } from '../logic/entry.ts'
 import { redactText, findSensitive } from '../logic/redact.ts'
+import { ruleOps } from '../logic/debtpay.ts'
 import { detectMapping, previewImport, importOps, openingOverlap, reverseOps, reversedDocs, clearReversedOps, imports, savedMapping, type Mapping, type PreviewRow } from '../logic/importer.ts'
 import { merchantKey, conflicts, ranked, preview, type Rule } from '../logic/rules.ts'
 import { safeId } from '../logic/insights.ts'
@@ -342,7 +343,8 @@ export function Rules() {
   const { db, store, canEdit, run } = useApp()
   const [editing, setEditing] = useState<Rule | null>(null)
   const unchanged = () => assertUnchanged(store.db, 'rules', editing!.id, editing!._rev)
-  const categories = byName(list(db, 'accounts')).filter(isCategory).map((a): [string, string] => [a.id, a.name])
+  const categories = [...byName(list(db, 'accounts')).filter(isCategory).map((a): [string, string] => [a.id, a.name]),
+    ...byName(list(db, 'accounts')).filter((a) => a.kind === 'liability' && !a.closed).map((a): [string, string] => [a.id, `Payment to ${a.name}`])]
   const rows = ranked(db)
   return (
     <>
@@ -353,8 +355,8 @@ export function Rules() {
       </Card>
       {editing && <Sheet title="Rule" onClose={() => setEditing(null)}>
         <p className="muted">Would change {preview(db, editing).length} existing entries if applied to history.</p>
-        <Form fields={[{ k: 'contains', label: 'Description contains' }, { k: 'categoryId', label: 'Category', type: 'select', options: categories }, { k: 'merchant', label: 'Rename payee to', optional: true }, { k: 'accountId', label: 'Only in account', type: 'select', options: [['', 'Any'], ...list(db, 'accounts').filter((a) => a.kind === 'asset' || a.kind === 'liability').map((a): [string, string] => [a.id, a.name])] }, { k: 'min', label: 'Amount at least', type: 'money', optional: true }, { k: 'max', label: 'Amount at most', type: 'money', optional: true }, { k: 'projectId', label: 'Assign to project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] }, { k: 'priority', label: 'Priority', type: 'int', zero: true }, { k: 'enabled', label: 'On', type: 'check' }, { k: 'history', label: 'Also apply to earlier entries now', type: 'check' }]}
-          value={editing} onSave={async ({ history, ...r }) => { unchanged(); const rule = { ...r, id: db.rules.has(r.id) ? r.id : safeId(r.id) }; await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? preview(db, rule).map((x) => ({ c: 'txns' as const, id: x.after.id, v: x.after })) : [])], 'Save rule'); setEditing(null) }}
+        <Form fields={[{ k: 'contains', label: 'Description contains' }, { k: 'categoryId', label: 'Category or loan paid', type: 'select', options: categories }, { k: 'merchant', label: 'Rename payee to', optional: true }, { k: 'accountId', label: 'Only in account', type: 'select', options: [['', 'Any'], ...list(db, 'accounts').filter((a) => a.kind === 'asset' || a.kind === 'liability').map((a): [string, string] => [a.id, a.name])] }, { k: 'min', label: 'Amount at least', type: 'money', optional: true }, { k: 'max', label: 'Amount at most', type: 'money', optional: true }, { k: 'projectId', label: 'Assign to project', type: 'select', options: [['', 'None'], ...list(db, 'projects').map((p): [string, string] => [p.id, p.name])] }, { k: 'priority', label: 'Priority', type: 'int', zero: true }, { k: 'enabled', label: 'On', type: 'check' }, { k: 'history', label: 'Also apply to earlier entries now', type: 'check' }]}
+          value={editing} onSave={async ({ history, ...r }) => { unchanged(); const rule = { ...r, id: db.rules.has(r.id) ? r.id : safeId(r.id) }; await store.apply([{ c: 'rules', id: rule.id, v: rule }, ...(history ? ruleOps(db, rule) : [])], 'Save rule'); setEditing(null) }}
           onDelete={db.rules.has(editing.id) ? async () => { unchanged(); await store.apply([{ c: 'rules', id: editing.id, v: null }], 'Delete rule'); setEditing(null) } : undefined} />
       </Sheet>}
     </>

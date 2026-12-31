@@ -2,7 +2,7 @@
 // so the balance falls and it is not counted as spending a second time.
 import { addDays, dayGap } from '../data/format.ts'
 import { list, OPENING, type DB, type Op, type Txn } from '../data/model.ts'
-import { merchantKey } from './rules.ts'
+import { keyOf, preview, historyOps, type Rule } from './rules.ts'
 
 type Posting = Txn['postings'][number]
 export type Payment = { postings: Posting[]; principal: number; interest: number; escrow: number }
@@ -19,15 +19,15 @@ export const debtsOwed = (db: DB) =>
 const kind = (db: DB, p: Posting) => db.accounts.get(p.accountId)?.kind
 
 /** The debt this money out of a bank account pays, only when exactly one fits. */
-export function debtFor(db: DB, sourceId: string, amount: number, date: string, description: string): string | null {
+export function debtFor(db: DB, sourceId: string, amount: number, date: string, description: string, memo?: string): string | null {
   if (amount >= 0 || db.accounts.get(sourceId)?.kind !== 'asset') return null
   const debts = debtsOwed(db).map((a) => a.id as string)
   const only = (ids: string[]) => ([...new Set(ids)].length === 1 ? ids[0] : null)
 
   // The same payee paid a debt before.
-  const key = merchantKey(description)
+  const key = keyOf({ description, memo })
   const before = !key ? [] : (list(db, 'txns') as Txn[])
-    .filter((t) => !t.voided && merchantKey(t.description) === key)
+    .filter((t) => !t.voided && keyOf(t) === key)
     .flatMap((t) => (t.postings.some((p) => kind(db, p) === 'asset') ? t.postings.filter((p) => p.amount > 0 && debts.includes(p.accountId)) : [])
       .map((p) => ({ id: p.accountId, size: -(t.postings.find((q) => kind(db, q) === 'asset')!.amount) })))
   if (before.length) return only(before.map((b) => b.id)) ?? only(before.filter((b) => b.size === -amount).map((b) => b.id))
@@ -88,3 +88,23 @@ export function openingMoves(db: DB, paid: { debtId: string; date: string; princ
     return [{ before: opening, op: { c: 'txns', id: opening.id, v: { ...opening, date, postings: [{ accountId: debtId, amount: next }, { accountId: OPENING, amount: -next }] } } as Op }]
   })
 }
+
+/** These entries, each recorded as a payment to the loan or card. */
+export function payOps(db: DB, txns: Txn[], debtId: string): Op[] {
+  let owed = owedOn(db, debtId)
+  const paid: { debtId: string; date: string; principal: number }[] = []
+  const ops: Op[] = [...txns].sort((a, b) => a.date.localeCompare(b.date)).flatMap((t): Op[] => {
+    const side = t.postings.find((p) => kind(db, p) === 'asset' && p.amount < 0)
+    if (!side || t.postings.length !== 2 || t.postings.some((p) => p.accountId === debtId)) return []
+    // With no balance on record there is nothing to work interest out from: all of it goes to the loan.
+    const pay = owed > 0 ? payment(db, debtId, side.amount, owed) : { principal: -side.amount, postings: [{ accountId: debtId, amount: -side.amount }] }
+    owed -= pay.principal
+    paid.push({ debtId, date: t.date, principal: pay.principal })
+    return [{ c: 'txns', id: t.id, v: { ...t, locked: true, postings: [side, ...pay.postings] } }]
+  })
+  return [...ops, ...openingMoves(db, paid).map((m) => m.op)]
+}
+
+/** A rule applied to what is already recorded, whether it names a category or a debt. */
+export const ruleOps = (db: DB, r: Rule): Op[] =>
+  db.accounts.get(r.categoryId ?? '')?.kind === 'liability' ? payOps(db, preview(db, r).map((x) => x.before), r.categoryId!) : historyOps(db, r)
