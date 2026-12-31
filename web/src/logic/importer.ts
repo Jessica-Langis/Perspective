@@ -172,11 +172,26 @@ export function importOps(db: DB, accountId: string, fileName: string, rows: Pre
     ops.push({ c: 'txns', id: opening.id, v: amount ? { ...opening, date, postings: [{ accountId, amount }, { accountId: OPENING, amount: -amount }] } : null })
   }
   const dates = rows.flatMap((r) => (r.txn ? [r.txn.date] : [])).sort()
-  ops.push({ c: 'batches', id: batchId, v: { id: batchId, date: today, accountId, fileName, added, merged, from: dates[0], to: dates.at(-1),
+  // One saved record holds only so much, so a long list of matched entries is kept in several.
+  const [first = [], ...more] = pieces(merged)
+  more.forEach((part, i) => ops.push({ c: 'batches', id: `${batchId}.${i + 2}`, v: { id: `${batchId}.${i + 2}`, partOf: batchId, merged: part } }))
+  ops.push({ c: 'batches', id: batchId, v: { id: batchId, date: today, accountId, fileName, added, merged: first, from: dates[0], to: dates.at(-1),
     duplicates: rows.filter((r) => r.status === 'duplicate').length, rejected: rows.filter((r) => r.status === 'error').length, reversed: false } })
   if (header) ops.push({ c: 'mappings', id: hashId(header), v: { id: hashId(header), header, mapping, accountId } })
   return ops
 }
+
+function pieces<T>(list: T[], size = 30_000): T[][] {
+  const out: T[][] = []
+  let used = size
+  for (const x of list) {
+    const n = JSON.stringify(x).length + 1
+    if (used + n > size) { out.push([x]); used = n } else { out.at(-1)!.push(x); used += n }
+  }
+  return out
+}
+/** The imports themselves, without the overflow records. */
+export const imports = (db: DB) => list(db, 'batches').filter((b) => !b.partOf)
 
 export const hashId = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return `m${(h >>> 0).toString(16)}` }
 export const savedMapping = (db: DB, header: string): Rec | undefined => (header ? db.mappings.get(hashId(header)) : undefined)
@@ -185,6 +200,7 @@ export const savedMapping = (db: DB, header: string): Rec | undefined => (header
 export function reverseOps(db: DB, batchId: string): Op[] {
   const batch = db.batches.get(batchId)
   if (!batch || batch.reversed) return []
+  const merged = [batch, ...list(db, 'batches').filter((b) => b.partOf === batchId)].flatMap((b) => b.merged as { id: string; before: Txn }[])
   const gone = (list(db, 'txns') as Txn[]).filter((t) => t.batchId === batchId)
   const leaving = new Set(gone.map((t) => t.id))
   // A linked transfer losing one side gives the other back as it was.
@@ -198,7 +214,7 @@ export function reverseOps(db: DB, batchId: string): Op[] {
   return [
     ...gone.map((t): Op => ({ c: 'txns', id: t.id, v: null })),
     ...restored,
-    ...(batch.merged as { id: string; before: Txn }[]).filter((m) => db.txns.has(m.id) || m.id.startsWith('open-')).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
+    ...merged.filter((m) => db.txns.has(m.id) || m.id.startsWith('open-')).map((m): Op => ({ c: 'txns', id: m.id, v: m.before })),
     { c: 'batches', id: batchId, v: { ...batch, reversed: true } },
     // The file is marked too, so it can be uploaded again.
     ...list(db, 'documents').filter((d) => d.batchId === batchId).map((d): Op => ({ c: 'documents', id: d.id, v: { ...d, status: 'reversed' } })),
@@ -210,6 +226,6 @@ export const reversedDocs = (db: DB) => list(db, 'documents').filter((d) => d.st
 
 /** Takes reversed imports and their files off the lists. No entries, and nothing in Drive, are touched. */
 export const clearReversedOps = (db: DB): Op[] => [
-  ...list(db, 'batches').filter((b) => b.reversed).map((b): Op => ({ c: 'batches', id: b.id, v: null })),
+  ...list(db, 'batches').filter((b) => b.reversed || db.batches.get(b.partOf)?.reversed).map((b): Op => ({ c: 'batches', id: b.id, v: null })),
   ...reversedDocs(db).map((d): Op => ({ c: 'documents', id: d.id, v: null })),
 ]

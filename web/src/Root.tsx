@@ -147,7 +147,7 @@ function Shell({ store, api, demo, onExit, look, setLook }: { store: Store; api:
           ) : <p className="error">The records could not be calculated: {analysis.error}</p>}
         </main>
       </div>
-      {toast && <div className="toast" role="status" onClick={() => setToast('')}>{toast}</div>}
+      {toast && <div key={toast} className="toast" role="status" popover="manual" ref={(el) => { if (el && !el.matches(':popover-open')) el.showPopover() }} onClick={() => setToast('')}>{toast}</div>}
     </div>
   )
 }
