@@ -17,7 +17,7 @@ import { progress } from '../src/logic/intentions.ts'
 import { irregular, moved } from '../src/logic/reviewsteps.ts'
 import { clearReversedOps, importOps, imports, reverseOps, previewImport, type Mapping } from '../src/logic/importer.ts'
 import { autoCategory, autoSortOps, sortGroups } from '../src/logic/sort.ts'
-import { ruleOps, sameEntries, sameRule } from '../src/logic/debtpay.ts'
+import { ruleOps, sameEntries, sameRule, turned } from '../src/logic/debtpay.ts'
 import { markOps, subscriptions, summary } from '../src/logic/subscriptions.ts'
 
 beforeAll(() => loadEngine(readFileSync(new URL('../public/engine.wasm', import.meta.url))))
@@ -305,5 +305,15 @@ describe('every entry with this exact amount and wording', () => {
     expect(autoCategory(h.db, later)).toBe('rv')
     later.memo = 'To SAMPLE PERSON XXXXXX0000 Loan 01'
     expect(autoCategory(h.db, later)).not.toBe('rv')
+  })
+})
+
+describe('entries recorded the wrong way round', () => {
+  it('turn round with their category, keeping both sides balanced', () => {
+    const h = house()
+    const wrong = h.txn('WITHDRAWAL', 'chk', 43_779, 'pay', { incomeClass: 'baseline' })
+    const out = turned(h.db, wrong as Txn)!
+    expect(out.postings.map((p) => [p.accountId, p.amount])).toEqual([['chk', -43_779], ['uncategorized-expense', 43_779]])
+    expect(turned(h.db, out)!.postings[1].accountId).toBe('uncategorized-income')
   })
 })
