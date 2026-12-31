@@ -1,5 +1,10 @@
 # Changelog
 
+## 31 December 2026, removing a file (not yet published)
+
+- Any file with nothing recorded from it can be removed from the Documents list.
+  It stays in Drive, moved out of the Inbox so it is not listed again.
+
 ## 31 December 2026, large statement imports (not yet published)
 
 - A statement with many matched transfers saves; before, its record was too big.
